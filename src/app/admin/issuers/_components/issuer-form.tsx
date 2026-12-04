@@ -24,6 +24,7 @@ import type {
 } from "@/lib/api/types";
 import { COUNTRIES } from "@/lib/reference";
 import { ISSUER_STATUS } from "@/lib/status";
+import { isValidNonZeroEvmAddress } from "@/lib/web3/dvp";
 
 export const LEGAL_FORMS = [
   "SA",
@@ -50,6 +51,13 @@ const issuerFieldsSchema = z.object({
     .refine(
       (v) => v === "" || /^[A-Z0-9]{20}$/.test(v),
       "A LEI is exactly 20 letters or digits",
+    ),
+  wallet_address: z
+    .string()
+    .trim()
+    .refine(
+      (v) => v === "" || isValidNonZeroEvmAddress(v),
+      "Enter a valid non-zero EVM address (0x + 40 hex characters)",
     ),
   status_id: z.string(),
 });
@@ -79,6 +87,7 @@ export function issuerToFormValues(issuer?: Issuer): IssuerFormValues {
     registration_number: issuer?.registration_number ?? "",
     country_code: issuer?.country_code ?? "LU",
     lei_code: issuer?.lei_code ?? "",
+    wallet_address: issuer?.wallet_address ?? "",
     status_id: String(issuer?.status_id ?? ISSUER_STATUS.active.id),
   };
 }
@@ -92,6 +101,9 @@ export function buildIssuerCreate(v: IssuerFormValues): IssuerWriteRequest {
       ? { registration_number: v.registration_number.trim() }
       : {}),
     ...(v.lei_code.trim() ? { lei_code: v.lei_code.trim().toUpperCase() } : {}),
+    ...(v.wallet_address.trim()
+      ? { wallet_address: v.wallet_address.trim() }
+      : {}),
     status_id: Number(v.status_id),
   };
 }
@@ -108,6 +120,7 @@ export function buildIssuerPatch(
     "registration_number",
     "country_code",
     "lei_code",
+    "wallet_address",
   ] as const;
   for (const k of keys) {
     const next = k === "lei_code" ? v[k].trim().toUpperCase() : v[k].trim();
@@ -284,6 +297,29 @@ export function IssuerForm({
           {errors.lei_code ? (
             <span id="issuer-lei-error" className="sr-only">
               {errors.lei_code.message}
+            </span>
+          ) : null}
+        </FormField>
+        <FormField
+          label="Default payout wallet"
+          htmlFor="issuer-wallet-address"
+          error={errors.wallet_address?.message}
+          hint="Optional EVM wallet (0x + 40 hex) receiving net DvP proceeds by default unless overridden on an asset."
+          className="sm:col-span-2"
+        >
+          <Input
+            id="issuer-wallet-address"
+            placeholder="0x..."
+            className="font-mono"
+            aria-invalid={!!errors.wallet_address}
+            aria-describedby={
+              errors.wallet_address ? "issuer-wallet-address-error" : undefined
+            }
+            {...register("wallet_address")}
+          />
+          {errors.wallet_address ? (
+            <span id="issuer-wallet-address-error" className="sr-only">
+              {errors.wallet_address.message}
             </span>
           ) : null}
         </FormField>

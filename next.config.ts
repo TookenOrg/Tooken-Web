@@ -11,6 +11,12 @@ const nextConfig: NextConfig = {
   // components, so it must be inlined into the browser bundle at build time.
   env: { DEMO_MODE: process.env.DEMO_MODE ?? "false" },
 
+  // On-chain wallet rotation, relayer deposits, delivery retries and refunds
+  // wait for block mining on Base before responding (up to 120s).
+  experimental: {
+    proxyTimeout: 130_000,
+  },
+
   // The browser only talks to this origin: requests are forwarded to the API
   // server-side, so CORS never applies (the Idempotency-Key header included).
   async rewrites() {

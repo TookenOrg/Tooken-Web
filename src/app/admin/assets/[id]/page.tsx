@@ -53,6 +53,7 @@ import { offeringTerms } from "@/lib/offering-terms";
 import { countryName, estateTypeLabel } from "@/lib/reference";
 import { AssetLifecycle } from "../_components/asset-lifecycle";
 import { AssetOrders } from "../_components/asset-orders";
+import { FundraisingReadinessChecklist } from "../_components/fundraising-readiness";
 import {
   assetFieldHref,
   PublicationReadiness,
@@ -259,6 +260,9 @@ export default function AssetDetailPage() {
             missingFields={missingFieldsOf(publish.error)}
             publicationFailed={publish.isError}
           />
+        ) : null}
+        {status === "published" ? (
+          <FundraisingReadinessChecklist asset={re} />
         ) : null}
 
         <Tabs defaultValue="overview" className="space-y-4">
@@ -627,14 +631,46 @@ function OverviewTab({ asset: re }: { asset: RealEstate }) {
           <Panel>
             <PanelHeader
               title="Terms & fees"
-              description="Investment limits, charges and compartment."
+              description="Investment limits, charges, compartment and DvP payout destination."
             />
             <PanelBody className="py-2">
-              {terms.length ? (
-                <KeyValueList items={terms} />
+              {terms.length ||
+              c?.effective_payout_wallet_address ||
+              c?.payout_wallet_address ? (
+                <KeyValueList
+                  items={[
+                    ...terms,
+                    {
+                      label: "Effective payout wallet",
+                      value: (
+                        <HashValue
+                          value={
+                            c?.effective_payout_wallet_address ??
+                            c?.payout_wallet_address
+                          }
+                        />
+                      ),
+                      hint: c?.payout_wallet_address
+                        ? "Compartment-level override"
+                        : c?.effective_payout_wallet_address
+                          ? "Inherited from attached issuer"
+                          : "Configure on compartment or issuer",
+                    },
+                    ...(c?.payout_wallet_address
+                      ? [
+                          {
+                            label: "Compartment wallet override",
+                            value: (
+                              <HashValue value={c.payout_wallet_address} />
+                            ),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
               ) : (
                 <p className="py-3 text-sm text-muted-foreground">
-                  No limits or fees configured.
+                  No limits, fees or payout wallet configured.
                 </p>
               )}
             </PanelBody>
@@ -822,6 +858,10 @@ function IssuerTab({ asset: re }: { asset: RealEstate }) {
               mono: !!i?.registration_number,
             },
             { label: "LEI", value: i?.lei_code ?? "—", mono: !!i?.lei_code },
+            {
+              label: "Default payout wallet",
+              value: <HashValue value={i?.wallet_address} />,
+            },
             {
               label: "Assets carried",
               value: i?.real_estate_count ?? "—",

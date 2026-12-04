@@ -17,26 +17,33 @@ import {
   orderApi,
   platformApi,
   realEstateApi,
+  type SubmittedAuthorizationResult,
   usersApi,
 } from "./endpoints";
 import type {
+  DeployDvPEscrowRequest,
   IssuanceOrder,
   IssuerPatchRequest,
   IssuerWriteRequest,
   RealEstatePatchRequest,
   RealEstateWriteRequest,
+  RefundReason,
   Role,
+  SubmitIssuanceOrderAuthorizationRequest,
+  UserWalletLinkRequest,
 } from "./types";
 
 export const queryKeys = {
   health: ["health"] as const,
   me: ["me"] as const,
+  myWallet: ["me", "wallet"] as const,
   realEstates: ["real-estates"] as const,
   realEstate: (id: number) => ["real-estates", id] as const,
   issuers: ["issuers"] as const,
   issuer: (id: number) => ["issuers", id] as const,
   orders: ["orders"] as const,
   order: (ref: string) => ["orders", ref] as const,
+  orderPaymentQuote: (ref: string) => ["orders", ref, "payment-quote"] as const,
   kycList: (filter: KycListFilter) => ["kyc", "list", filter] as const,
   kyc: (id: number) => ["kyc", id] as const,
   kycAll: ["kyc"] as const,
@@ -192,13 +199,21 @@ export function useOrders(enabled = true) {
 }
 
 /** Fetches one order and polls it until it reaches a stable status. */
-export function useOrder(orderRef: string | undefined) {
+export function useOrder(
+  orderRef: string | undefined,
+  options?: { forcePoll?: boolean },
+) {
+  const forcePoll = options?.forcePoll ?? false;
   return useQuery({
     queryKey: queryKeys.order(orderRef ?? ""),
     queryFn: () => orderApi.get(orderRef as string),
     enabled: !!orderRef,
-    refetchInterval: (q) =>
-      q.state.data && isOrderInFlight(q.state.data.statusCode) ? 2500 : false,
+    refetchInterval: (q) => {
+      const code = q.state.data?.statusCode;
+      if (!code) return forcePoll ? 2500 : false;
+      if (forcePoll && code === "AWAITING_PAYMENT") return 2500;
+      return isOrderInFlight(code) ? 2500 : false;
+    },
   });
 }
 
@@ -222,15 +237,71 @@ export function useCreateOrder() {
   });
 }
 
+function syncOrderCache(qc: QueryClient, order: IssuanceOrder) {
+  qc.setQueryData(queryKeys.order(order.orderRef), order);
+  qc.invalidateQueries({ queryKey: queryKeys.orders });
+  qc.invalidateQueries({ queryKey: queryKeys.order(order.orderRef) });
+  invalidateRealEstates(qc, order.realEstateId);
+}
+
+export function useOrderPaymentQuote(
+  orderRef: string | undefined,
+  enabled = false,
+) {
+  return useQuery({
+    queryKey: queryKeys.orderPaymentQuote(orderRef ?? ""),
+    queryFn: () => orderApi.paymentQuote(orderRef as string),
+    enabled: !!orderRef && enabled,
+    staleTime: 0,
+    gcTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useSubmitOrderAuthorization() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: {
+      orderRef: string;
+      input: SubmitIssuanceOrderAuthorizationRequest;
+    }): Promise<SubmittedAuthorizationResult> =>
+      orderApi.submitAuthorization(v.orderRef, v.input),
+    onSuccess: (res) => {
+      syncOrderCache(qc, res.order);
+    },
+  });
+}
+
+export function useCancelOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orderRef: string) => orderApi.cancel(orderRef),
+    onSuccess: (order) => syncOrderCache(qc, order),
+  });
+}
+
 export function useConfirmPayment() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (orderRef: string) => orderApi.confirmPayment(orderRef),
-    onSuccess: (order: IssuanceOrder) => {
-      qc.setQueryData(queryKeys.order(order.orderRef), order);
-      qc.invalidateQueries({ queryKey: queryKeys.orders });
-      qc.invalidateQueries({ queryKey: queryKeys.order(order.orderRef) });
-    },
+    onSuccess: (order: IssuanceOrder) => syncOrderCache(qc, order),
+  });
+}
+
+export function useRetryOrderDelivery() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orderRef: string) => orderApi.retryDelivery(orderRef),
+    onSuccess: (order) => syncOrderCache(qc, order),
+  });
+}
+
+export function useRefundOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { orderRef: string; reason: RefundReason }) =>
+      orderApi.refund(v.orderRef, v.reason),
+    onSuccess: (order) => syncOrderCache(qc, order),
   });
 }
 
@@ -259,6 +330,7 @@ function useKycMutation<V>(fn: (v: V) => Promise<unknown>) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.kycAll });
       qc.invalidateQueries({ queryKey: queryKeys.me });
+      qc.invalidateQueries({ queryKey: queryKeys.myWallet });
     },
   });
 }
@@ -299,7 +371,40 @@ export function useMyKycOnChain(refetchInterval: number | false = false) {
   });
 }
 
-// --- Users -----------------------------------------------------------------
+// --- Users & Wallets -------------------------------------------------------
+
+export function useMyWallet(
+  options: { enabled?: boolean; refetchInterval?: number | false } = {},
+) {
+  const { isAuthenticated } = useSession();
+  return useQuery({
+    queryKey: queryKeys.myWallet,
+    queryFn: usersApi.myWallet,
+    enabled: (options.enabled ?? true) && isAuthenticated,
+    refetchInterval: options.refetchInterval ?? false,
+    retry: false,
+  });
+}
+
+export function useCreateWalletChallenge() {
+  return useMutation({
+    mutationFn: (walletAddress: string) =>
+      usersApi.createWalletChallenge(walletAddress),
+  });
+}
+
+export function useLinkWallet() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UserWalletLinkRequest) => usersApi.linkWallet(input),
+    onSuccess: (status) => {
+      qc.setQueryData(queryKeys.myWallet, status);
+      qc.invalidateQueries({ queryKey: queryKeys.myWallet });
+      qc.invalidateQueries({ queryKey: queryKeys.kycOnChain });
+      qc.invalidateQueries({ queryKey: queryKeys.me });
+    },
+  });
+}
 
 export function useUpdateUserRole() {
   const qc = useQueryClient();
@@ -307,6 +412,13 @@ export function useUpdateUserRole() {
     mutationFn: (v: { userId: number; role: Role }) =>
       usersApi.updateRole(v.userId, v.role),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.kycAll }),
+  });
+}
+
+export function useDeployDvPEscrow() {
+  return useMutation({
+    mutationFn: (input: DeployDvPEscrowRequest) =>
+      platformApi.deployDvPEscrow(input),
   });
 }
 

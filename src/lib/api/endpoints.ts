@@ -1,4 +1,9 @@
-import { apiData, apiRequest, newIdempotencyKey } from "./client";
+import {
+  apiData,
+  apiRequest,
+  newIdempotencyKey,
+  ONCHAIN_TIMEOUT_MS,
+} from "./client";
 import type {
   AddClaimRequest,
   ApiMessage,
@@ -6,9 +11,12 @@ import type {
   ContractDetails,
   CreateIdentityRequest,
   CreateTokenRequest,
+  DeployDvPEscrowRequest,
+  Envelope,
   HealthResponse,
   IdentityInfos,
   IssuanceOrder,
+  IssuanceOrderPaymentQuote,
   Issuer,
   IssuerPatchRequest,
   IssuerWriteRequest,
@@ -21,13 +29,19 @@ import type {
   RealEstatePatchRequest,
   RealEstateSummary,
   RealEstateWriteRequest,
+  RefundReason,
   Role,
   SignInRequest,
   SignUpRequest,
+  SubmitIssuanceOrderAuthorizationData,
+  SubmitIssuanceOrderAuthorizationRequest,
   TokenInfos,
   TrexSuiteInfos,
   TxHashName,
   User,
+  UserWalletChallengeResponse,
+  UserWalletLinkRequest,
+  UserWalletStatus,
 } from "./types";
 
 const enc = encodeURIComponent;
@@ -53,6 +67,33 @@ export const usersApi = {
   me: () => apiRequest<User>("/users/me"),
   /** Live identity-registry verdict; no wallet means not verified. */
   myKycOnChain: () => apiRequest<KycOnChainStatus>("/users/me/kyc/onchain"),
+  /** Active wallet status returned at the JSON root. */
+  myWallet: () =>
+    apiRequest<UserWalletStatus>("/users/me/wallet", { timeoutMs: 15_000 }),
+  /** Issues a 10-minute single-use EIP-191 challenge at the JSON root. */
+  createWalletChallenge: (walletAddress: string) =>
+    apiRequest<UserWalletChallengeResponse>("/users/me/wallet/challenge", {
+      method: "POST",
+      body: { wallet_address: walletAddress.trim() },
+      timeoutMs: 15_000,
+    }),
+  /**
+   * Binds an external wallet and migrates any existing ONCHAINID and ERC-3643
+   * share balances on-chain before responding at the JSON root.
+   */
+  linkWallet: (input: UserWalletLinkRequest) => {
+    const trimmedLabel = input.label?.trim();
+    const body: UserWalletLinkRequest = {
+      wallet_address: input.wallet_address.trim(),
+      signature: input.signature.trim(),
+      ...(trimmedLabel ? { label: trimmedLabel } : {}),
+    };
+    return apiRequest<UserWalletStatus>("/users/me/wallet", {
+      method: "POST",
+      body,
+      timeoutMs: ONCHAIN_TIMEOUT_MS,
+    });
+  },
   /** ADMIN only. The new role reaches the target's JWT on its next refresh. */
   updateRole: (userId: number, role: Role) =>
     apiRequest<User>(`/users/${userId}/role`, {
@@ -111,7 +152,7 @@ export const kycApi = {
   syncOnChain: (id: number) =>
     apiRequest<KycOnChainSyncResponse>(
       `/users/kyc/verifications/${id}/sync-onchain`,
-      { method: "POST" },
+      { method: "POST", timeoutMs: ONCHAIN_TIMEOUT_MS },
     ),
 };
 
@@ -153,6 +194,11 @@ export const issuerApi = {
     apiRequest<void>(`/assets/issuers/${id}`, { method: "DELETE" }),
 };
 
+export type SubmittedAuthorizationResult =
+  SubmitIssuanceOrderAuthorizationData & {
+    message?: string;
+  };
+
 export const orderApi = {
   /**
    * Places an order. Pass the same key to retry the same intent safely: the
@@ -164,21 +210,71 @@ export const orderApi = {
   ) =>
     apiData<IssuanceOrder>("/assets/real-estate/issuance/orders", {
       method: "POST",
-      body,
+      body: { realEstateId: body.realEstateId, quantity: body.quantity },
       headers: { "Idempotency-Key": idempotencyKey },
+      timeoutMs: 15_000,
     }),
   list: () =>
-    apiData<IssuanceOrder[] | null>("/assets/real-estate/issuance/orders").then(
-      (rows) => rows ?? [],
-    ),
+    apiData<IssuanceOrder[] | null>("/assets/real-estate/issuance/orders", {
+      timeoutMs: 15_000,
+    }).then((rows) => rows ?? []),
+  /** Single order detail is returned directly at the JSON root (no `.data`). */
   get: (orderRef: string) =>
     apiRequest<IssuanceOrder>(
       `/assets/real-estate/issuance/orders/${enc(orderRef)}`,
+      { timeoutMs: 15_000 },
+    ),
+  paymentQuote: (orderRef: string) =>
+    apiData<IssuanceOrderPaymentQuote>(
+      `/assets/real-estate/issuance/orders/${enc(orderRef)}/payment-quote`,
+      { timeoutMs: 20_000 },
+    ),
+  submitAuthorization: (
+    orderRef: string,
+    input: SubmitIssuanceOrderAuthorizationRequest,
+  ) =>
+    apiRequest<Envelope<SubmitIssuanceOrderAuthorizationData>>(
+      `/assets/real-estate/issuance/orders/${enc(orderRef)}/submit-authorization`,
+      {
+        method: "POST",
+        body: {
+          validAfter: input.validAfter,
+          validBefore: input.validBefore,
+          nonce: input.nonce,
+          signature: input.signature,
+        },
+        timeoutMs: ONCHAIN_TIMEOUT_MS,
+      },
+    ).then(
+      (res): SubmittedAuthorizationResult => ({
+        txHash: res.data.txHash,
+        order: res.data.order,
+        message: res.message,
+      }),
+    ),
+  cancel: (orderRef: string) =>
+    apiData<IssuanceOrder>(
+      `/assets/real-estate/issuance/orders/${enc(orderRef)}/cancel`,
+      { method: "POST", timeoutMs: 20_000 },
     ),
   confirmPayment: (orderRef: string) =>
     apiData<IssuanceOrder>(
       `/assets/real-estate/issuance/orders/${enc(orderRef)}/confirm-payment`,
-      { method: "POST" },
+      { method: "POST", timeoutMs: 30_000 },
+    ),
+  retryDelivery: (orderRef: string) =>
+    apiData<IssuanceOrder>(
+      `/assets/real-estate/issuance/orders/${enc(orderRef)}/retry-delivery`,
+      { method: "POST", timeoutMs: ONCHAIN_TIMEOUT_MS },
+    ),
+  refund: (orderRef: string, reason: RefundReason) =>
+    apiData<IssuanceOrder>(
+      `/assets/real-estate/issuance/orders/${enc(orderRef)}/refund`,
+      {
+        method: "POST",
+        body: { reason },
+        timeoutMs: ONCHAIN_TIMEOUT_MS,
+      },
     ),
 };
 
@@ -197,6 +293,20 @@ export const platformApi = {
     }),
   deploySuite: () =>
     apiRequest<ApiMessage>("/trex/init/suite/deploy", { method: "POST" }),
+  deployDvPEscrow: (input: DeployDvPEscrowRequest) => {
+    const trimmedOwner = input.ownerAddress?.trim();
+    const body: DeployDvPEscrowRequest = {
+      eurcAddress: input.eurcAddress.trim(),
+      usdcAddress: input.usdcAddress.trim(),
+      feeTreasuryAddress: input.feeTreasuryAddress.trim(),
+      ...(trimmedOwner ? { ownerAddress: trimmedOwner } : {}),
+    };
+    return apiRequest<ApiMessage>("/trex/init/dvp-escrow", {
+      method: "POST",
+      body,
+      timeoutMs: 30_000,
+    });
+  },
   /** The current backend may answer with a bare message: callers must cope with missing fields. */
   getSuite: (salt?: string) =>
     apiRequest<Partial<TrexSuiteInfos> & { message?: string; data?: unknown }>(

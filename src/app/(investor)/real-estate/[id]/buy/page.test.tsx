@@ -79,6 +79,33 @@ vi.mock("@/lib/api/hooks", () => ({
     error: new Error("Order unavailable"),
     refetch: state.orderRefetch,
   }),
+  useMyWallet: () => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+  useCreateWalletChallenge: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useLinkWallet: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useOrderPaymentQuote: () => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useSubmitOrderAuthorization: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
   useCreateOrder: () => ({
     isPending: false,
     isError: state.mutationError,

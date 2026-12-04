@@ -42,6 +42,26 @@ vi.mock("@/lib/api/hooks", () => ({
     isError: !!state.submitError,
     error: state.submitError,
   }),
+  useMyWallet: () => ({
+    data: {
+      user_id: 7,
+      has_wallet: false,
+      is_verified: false,
+      can_pay_onchain: false,
+    },
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+  useCreateWalletChallenge: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useLinkWallet: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
 }));
 
 vi.mock("sonner", () => ({

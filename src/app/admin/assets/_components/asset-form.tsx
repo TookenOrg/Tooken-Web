@@ -696,7 +696,26 @@ export function AssetForm({
                       {...register("configuration.compartment_ref")}
                     />
                   </FormField>
-                  <div className="hidden lg:block" />
+                  <FormField
+                    label="Compartment payout wallet"
+                    htmlFor="payout_wallet_address"
+                    error={errors.configuration?.payout_wallet_address?.message}
+                    hint="Optional EVM wallet overriding the issuer's default wallet. Leave empty to inherit the issuer wallet."
+                  >
+                    <Input
+                      id="payout_wallet_address"
+                      placeholder="0x..."
+                      className="font-mono"
+                      aria-invalid={
+                        !!errors.configuration?.payout_wallet_address
+                      }
+                      aria-describedby={fieldDescription(
+                        "payout_wallet_address",
+                        errors.configuration?.payout_wallet_address?.message,
+                      )}
+                      {...register("configuration.payout_wallet_address")}
+                    />
+                  </FormField>
                   <NumberInput
                     form={form}
                     name="configuration.entry_fee_rate"
@@ -870,6 +889,10 @@ const FIELD_LABELS: Record<string, [string, string]> = {
   ],
   "configuration.exit_fee_rate": ["configuration-exit_fee_rate", "Exit fee"],
   "configuration.compartment_ref": ["compartment_ref", "Compartment reference"],
+  "configuration.payout_wallet_address": [
+    "payout_wallet_address",
+    "Compartment payout wallet",
+  ],
   media: ["media-url", "Media"],
   "media.root": ["media-url", "Media"],
 };

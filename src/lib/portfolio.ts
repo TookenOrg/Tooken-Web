@@ -151,7 +151,18 @@ export function summarizePortfolio(
   return { invested, holdings, sharesHeld, pendingCount, pendingAmount };
 }
 
-/** Shares already committed (pending or settled) by the investor on one offering. */
+const SHARES_RESERVED: ReadonlySet<string> = new Set([
+  "AWAITING_PAYMENT",
+  "PAYMENT_CONFIRMED",
+  "DELIVERY_IN_PROGRESS",
+  "DELIVERY_FAILED",
+  "DELIVERED",
+  "CLOSED",
+  "REVERSAL_IN_PROGRESS",
+  "REVERSAL_FAILED",
+]);
+
+/** Shares already reserved or held by the investor on one offering. */
 export function committedShares(
   orders: IssuanceOrder[] | undefined,
   realEstateId: number,
@@ -160,8 +171,7 @@ export function committedShares(
   return orders
     .filter(
       (o) =>
-        o.realEstateId === realEstateId &&
-        (isOrderPending(o.statusCode) || isOrderSettled(o.statusCode)),
+        o.realEstateId === realEstateId && SHARES_RESERVED.has(o.statusCode),
     )
     .reduce((sum, o) => sum + o.tokenQuantity, 0);
 }

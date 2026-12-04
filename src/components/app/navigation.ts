@@ -91,7 +91,7 @@ export const ADMIN_NAV: NavSection[] = [
         label: "Blockchain platform",
         href: "/admin/platform",
         icon: Blocks,
-        visible: (s) => s.isAdmin,
+        visible: (s) => s.isStaff,
       },
     ],
   },

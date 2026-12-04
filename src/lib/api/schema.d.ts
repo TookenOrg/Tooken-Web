@@ -132,6 +132,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/me/wallet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the current user's active blockchain wallet
+         * @description Returns the active EVM wallet bound to the authenticated user, its custody mode (custodial or external), its ONCHAINID address when deployed, and whether it is currently verified in the shared identity registry.
+         */
+        get: operations["GetCurrentUserWallet"];
+        put?: never;
+        /**
+         * Link an external EVM wallet after signing an ownership challenge
+         * @description Verifies an EIP-191 personal_sign signature over a challenge issued by POST /users/me/wallet/challenge, binds the external address as the user's active wallet, and synchronizes the shared IdentityRegistry (and existing ERC-3643 share balances if any) when the user already holds an ONCHAINID.
+         */
+        post: operations["LinkCurrentUserWallet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/wallet/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a single-use EIP-191 signature challenge for an external wallet
+         * @description Generates a 10-minute single-use challenge message to sign with personal_sign in the investor's wallet before calling POST /users/me/wallet.
+         */
+        post: operations["CreateCurrentUserWalletChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{userId}/role": {
         parameters: {
             query?: never;
@@ -539,6 +583,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assets/real-estate/issuance/orders/{orderRef}/payment-quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Issue a signed EIP-712 payment quote for on-chain DvP settlement
+         * @description Builds and operator-signs the TookenDvPEscrow OrderQuote for an order awaiting payment, together with the EIP-3009 ReceiveWithAuthorization parameters when the investor wants to pay gas-free via submit-authorization. Requires an active external wallet verified in the shared IdentityRegistry.
+         */
+        get: operations["getIssuanceOrderPaymentQuote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/real-estate/issuance/orders/{orderRef}/submit-authorization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Relay an investor's EIP-3009 signature to deposit into DvP escrow without gas
+         * @description Accepts an EIP-3009 ReceiveWithAuthorization signature from the investor's external wallet, broadcasts TookenDvPEscrow.depositWithAuthorization using the platform gas wallet, records the on-chain payment once mined, and launches atomic DvP settlement in the background.
+         */
+        post: operations["submitIssuanceOrderAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/real-estate/issuance/orders/{orderRef}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an unpaid primary-market order and release its reserved shares
+         * @description Allows the investor who owns the order (or an ADMIN) to cancel an order still awaiting payment before its reservation expires, provided no deposit exists in the on-chain DvP escrow. Idempotent when already cancelled.
+         */
+        post: operations["cancelIssuanceOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/real-estate/issuance/orders/{orderRef}/retry-delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry share delivery or DvP settlement for a paid order
+         * @description Reserved to ADMIN. Resumes delivery for an order in DELIVERY_FAILED or PAYMENT_CONFIRMED without double-minting or double-settling when a previous transaction already reached the chain.
+         */
+        post: operations["retryIssuanceOrderDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/real-estate/issuance/orders/{orderRef}/refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refund an unsettled order or reverse a manual delivery before fundraising closes
+         * @description Reserved to ADMIN. Refunds an undelivered paid order (via TookenDvPEscrow.refund for unsettled ONCHAIN deposits, or off-chain confirmation for MANUAL payments), or reverses a delivered/closed MANUAL order on an asset whose fundraising is not yet funded by burning the investor's ERC-3643 shares before recording the refund. Settled ONCHAIN DvP orders have already dispersed net proceeds and fees on-chain and cannot be refunded through this endpoint (409). Resumes cleanly from REVERSAL_FAILED or REFUND_PENDING.
+         */
+        post: operations["refundIssuanceOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{userId}/favorites/real-estates": {
         parameters: {
             query?: never;
@@ -656,6 +800,26 @@ export interface paths {
         put?: never;
         /** Deploy the TREX Suite contracts */
         post: operations["deployTrexSuiteAsync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trex/init/dvp-escrow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deploy and configure the TookenDvPEscrow singleton
+         * @description Deploys the platform DvP escrow contract once, allow-lists the EURC and USDC payment tokens, records the four singleton roles (DVP_ESCROW, TOOKEN_TREASURY, STABLECOIN_EURC, STABLECOIN_USDC), and optionally initiates a two-step ownership transfer to a cold wallet or multisig. Input addresses are validated synchronously before returning 202 Accepted; replaying the route with the same configuration is idempotent and sends no duplicate transactions.
+         */
+        post: operations["deployDvPEscrowAsync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1063,6 +1227,28 @@ export interface components {
              */
             name: string;
         };
+        DeployDvPEscrowRequest: {
+            /**
+             * @description Non-zero ERC-20 / EIP-3009 contract address of EURC to allow-list on the escrow.
+             * @example 0x808456652fdb597867f38412077A9182bf77359F
+             */
+            eurcAddress: string;
+            /**
+             * @description Non-zero ERC-20 / EIP-3009 contract address of USDC to allow-list on the escrow (must differ from eurcAddress).
+             * @example 0x036CbD53842c5426634e7929541eC2318f3dCF7e
+             */
+            usdcAddress: string;
+            /**
+             * @description Non-zero wallet address receiving platform fees upon settlement (refunds always return gross plus fee in full to the payer).
+             * @example 0x70997970C51812dc3A010C7d01b50e0d17dc79C8
+             */
+            feeTreasuryAddress: string;
+            /**
+             * @description Optional cold wallet or multisig address to hand administrative ownership over to via two-step transferOwnership after allow-listing EURC and USDC. When omitted or equal to the backend signer, the backend signer retains ownership.
+             * @example 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC
+             */
+            ownerAddress?: string;
+        };
         CreateTokenRequest: {
             /**
              * @description Name of the token
@@ -1239,6 +1425,10 @@ export interface components {
             exit_fee_rate?: string;
             /** @description Luxembourg compartment reference */
             compartment_ref?: string;
+            /** @description Optional compartment-level EIP-55 wallet overriding the issuer wallet_address */
+            payout_wallet_address?: string;
+            /** @description Resolved EIP-55 wallet receiving net proceeds (compartment override, or issuer wallet_address) */
+            effective_payout_wallet_address?: string;
         };
         RealEstateProgression: {
             /** @description Shares held by non-cancelled issuance orders. An integer, because an order quantity is an integer; only total_shares needs a string. */
@@ -1283,6 +1473,8 @@ export interface components {
             country_code: string;
             /** @description Legal Entity Identifier, 20 upper-case alphanumerics */
             lei_code?: string;
+            /** @description Default EIP-55 EVM wallet receiving net primary-market proceeds for this issuer */
+            wallet_address?: string;
             /** @description Identifier from ass.issuer_status */
             status_id: number;
             /** @description Status code — draft, active, suspended or dissolved */
@@ -1312,6 +1504,8 @@ export interface components {
              *     Always optional: a LEI is only mandatory for entities under market reporting obligations or whose securities are admitted to trading, so a vehicle placed privately may legitimately have none. It is globally unique by construction, so a duplicate is refused.
              */
             lei_code?: string;
+            /** @description Default EIP-55 EVM wallet receiving net primary-issuance proceeds for assets attached to this issuer unless overridden per asset. */
+            wallet_address?: string;
             /** @description Identifier from ass.issuer_status. Defaults to active (2) on a creation; send 1 to keep the issuer as a draft while it is still being incorporated. An issuer cannot be created dissolved (4). */
             status_id?: number;
         };
@@ -1323,6 +1517,8 @@ export interface components {
             /** @description ISO 3166-1 alpha-2, upper case */
             country_code?: string;
             lei_code?: string;
+            /** @description Send empty string to clear when no open fundraising relies on it. */
+            wallet_address?: string;
             status_id?: number;
         };
         /** @description Full postal address. Served only to a MANAGER or an ADMIN; the public answer carries RealEstateLocation instead. */
@@ -1401,6 +1597,8 @@ export interface components {
             mgmt_fee_rate?: string;
             exit_fee_rate?: string;
             compartment_ref?: string;
+            /** @description Compartment-level EIP-55 payout wallet override; send empty string to clear. */
+            payout_wallet_address?: string;
             /**
              * @description Exact integer count, NUMERIC(20,0)
              * @example 100
@@ -1471,6 +1669,8 @@ export interface components {
             exit_fee_rate?: string;
             /** @description Luxembourg compartment reference, unique across assets */
             compartment_ref?: string;
+            /** @description Optional compartment-level EIP-55 payout wallet overriding the issuer wallet_address */
+            payout_wallet_address?: string;
             /**
              * @description Exact integer count, NUMERIC(20,0)
              * @example 100
@@ -1534,6 +1734,18 @@ export interface components {
              * @example 0xab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12
              */
             deliveryTxHash?: string | null;
+            /** @description Effective EIP-55 issuer/compartment payout wallet frozen when the order was created. */
+            payoutWalletAddress?: string | null;
+            /** @description Payment settlement rail recorded for this order (ONCHAIN or MANUAL), null while unpaid. */
+            paymentProvider?: string | null;
+            /** @description On-chain escrow deposit transaction hash when paid via TookenDvPEscrow, null otherwise. */
+            paymentTxHash?: string | null;
+            /** @description Reason recorded when an order enters refund (PLATFORM or INVESTOR_REQUEST). */
+            refundReason?: string | null;
+            /** @description On-chain escrow refund or emergency reclaim transaction hash when refunded on-chain. */
+            refundTxHash?: string | null;
+            /** @description On-chain ERC-3643 burn transaction hash when delivered shares were reversed prior to refund. */
+            reversalTxHash?: string | null;
         };
         KycVerification: {
             id: number;
@@ -1657,6 +1869,155 @@ export interface components {
         };
         IssuanceOrderListResponse: components["schemas"]["APIResponse"] & {
             data: components["schemas"]["IssuanceOrder"][];
+        };
+        UserWalletStatus: {
+            user_id: number;
+            has_wallet: boolean;
+            /** @description Active EIP-55 EVM address, absent when the user has no active wallet */
+            wallet_address?: string;
+            /**
+             * @description custodial when generated by the platform, external when proven via EIP-191 signature
+             * @enum {string}
+             */
+            custody?: "custodial" | "external";
+            label?: string;
+            /** @description Deployed ONCHAINID address associated with the user, if any */
+            identity_address?: string;
+            /** @description True when the active wallet is verified in the shared IdentityRegistry */
+            is_verified: boolean;
+            /** @description True when custody is external and is_verified is true */
+            can_pay_onchain: boolean;
+        };
+        UserWalletChallengeRequest: {
+            /**
+             * @description External EVM wallet address (0x followed by 40 hex characters)
+             * @example 0x71C7656EC7ab88b098defB751B7401B5f6d8976F
+             */
+            wallet_address: string;
+        };
+        UserWalletChallengeResponse: {
+            /** @description Canonical EIP-55 wallet address */
+            wallet_address: string;
+            /** @description 32-byte random hex nonce (0x + 64 hex chars) */
+            nonce: string;
+            /** @description Exact human-readable challenge to sign via personal_sign (EIP-191) */
+            message: string;
+            /**
+             * Format: date-time
+             * @description UTC expiration timestamp of the challenge
+             */
+            expires_at: string;
+        };
+        UserWalletLinkRequest: {
+            /** @description External EVM wallet address matching the unconsumed challenge */
+            wallet_address: string;
+            /** @description 65-byte hex EIP-191 signature (0x + 130 hex chars) produced by personal_sign */
+            signature: string;
+            /** @description Optional user-facing wallet label (e.g. MetaMask, Rabby, Ledger) */
+            label?: string;
+        };
+        IssuanceOrderPaymentToken: {
+            /** @description EIP-55 contract address of the accepted ERC-20 / EIP-3009 stablecoin */
+            address: string;
+            /** @example EURC */
+            symbol: string;
+            /**
+             * @description Exact ERC-20 / EIP-712 domain name read from the token contract
+             * @example Euro Coin
+             */
+            name: string;
+            /**
+             * @description EIP-712 domain version of the token contract for EIP-3009 signatures
+             * @example 2
+             */
+            version: string;
+            /** @example 6 */
+            decimals: number;
+        };
+        IssuanceOrderEscrowQuote: {
+            /** @description keccak256(orderRef) encoded as 0x + 64 hex chars */
+            orderKey: string;
+            /** @description Investor's verified external wallet address (EIP-55) */
+            payer: string;
+            /** @description ERC-3643 security token contract address (EIP-55) */
+            securityToken: string;
+            /** @description Stablecoin contract address (EIP-55) */
+            paymentToken: string;
+            /** @description Frozen compartment/issuer payout wallet address (EIP-55) */
+            payoutWallet: string;
+            /** @description Exact share quantity in token base units (18 decimals) as decimal string */
+            sharesAmount: string;
+            /** @description Exact net issuer amount in stablecoin base units (6 decimals) as decimal string */
+            grossAmount: string;
+            /** @description Exact platform entry fee in stablecoin base units (6 decimals) as decimal string */
+            feeAmount: string;
+            /**
+             * Format: int64
+             * @description Unix timestamp (seconds) matching reservationExpiresAt
+             */
+            depositDeadline: number;
+        };
+        IssuanceOrderEip3009Authorization: {
+            /** @description Investor wallet address (must equal quote.payer) */
+            from: string;
+            /** @description TookenDvPEscrow contract address */
+            to: string;
+            /** @description Total stablecoin amount in base units (grossAmount + feeAmount) */
+            value: string;
+            /**
+             * Format: int64
+             * @description Unix timestamp after which the authorization is valid (0 for immediate)
+             */
+            validAfter: number;
+            /**
+             * Format: int64
+             * @description Unix timestamp before which the authorization must be mined (equals quote.depositDeadline)
+             */
+            validBefore: number;
+            /** @description EIP-3009 32-byte nonce, required by TookenDvPEscrow to equal quote.orderKey */
+            nonce: string;
+        };
+        IssuanceOrderPaymentQuote: {
+            orderRef: string;
+            /** Format: int64 */
+            chainId: number;
+            /** @description EIP-55 address of TookenDvPEscrow */
+            escrowAddress: string;
+            /** @description Total stablecoin base units to authorize or approve (grossAmount + feeAmount) */
+            totalAmount: string;
+            paymentToken: components["schemas"]["IssuanceOrderPaymentToken"];
+            quote: components["schemas"]["IssuanceOrderEscrowQuote"];
+            /** @description 65-byte EIP-712 operator signature over OrderQuote (0x + 130 hex chars) */
+            quoteSignature: string;
+            authorization: components["schemas"]["IssuanceOrderEip3009Authorization"];
+        };
+        IssuanceOrderPaymentQuoteResponse: components["schemas"]["APIResponse"] & {
+            data: components["schemas"]["IssuanceOrderPaymentQuote"];
+        };
+        SubmitIssuanceOrderAuthorizationRequest: {
+            /** Format: int64 */
+            validAfter: number;
+            /** Format: int64 */
+            validBefore: number;
+            /** @description Must equal quote.orderKey (0x + 64 hex chars) */
+            nonce: string;
+            /** @description 65-byte EIP-3009 ReceiveWithAuthorization signature from the investor wallet */
+            signature: string;
+        };
+        SubmitIssuanceOrderAuthorizationData: {
+            /** @description Broadcast transaction hash of TookenDvPEscrow.depositWithAuthorization */
+            txHash: string;
+            order: components["schemas"]["IssuanceOrder"];
+        };
+        SubmitIssuanceOrderAuthorizationResponse: components["schemas"]["APIResponse"] & {
+            data: components["schemas"]["SubmitIssuanceOrderAuthorizationData"];
+        };
+        RefundIssuanceOrderRequest: {
+            /**
+             * @description PLATFORM refunds the full amount paid (gross + entry fee); INVESTOR_REQUEST refunds according to the fee policy (full amount when shares were never delivered, or gross/full per escrow state).
+             * @enum {string}
+             */
+            reason: "PLATFORM" | "INVESTOR_REQUEST";
         };
     };
     responses: never;
@@ -1917,6 +2278,191 @@ export interface operations {
             };
             /** @description The chain or shared identity registry is unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+        };
+    };
+    GetCurrentUserWallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active wallet status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserWalletStatus"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Account no longer exists */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Unable to read the account or wallet */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Blockchain node unavailable while checking identity verification */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+        };
+    };
+    LinkCurrentUserWallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserWalletLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description External wallet linked and activated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserWalletStatus"];
+                };
+            };
+            /** @description Invalid address, invalid signature, or missing/expired challenge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Address already belongs to another account, or an order is in flight */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Blockchain node unavailable while synchronizing ONCHAINID registration */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+        };
+    };
+    CreateCurrentUserWalletChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserWalletChallengeRequest"];
+            };
+        };
+        responses: {
+            /** @description Challenge created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserWalletChallengeResponse"];
+                };
+            };
+            /** @description Invalid or zero EVM address */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Address already belongs to another account, or an order is in flight */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3495,6 +4041,394 @@ export interface operations {
             };
         };
     };
+    getIssuanceOrderPaymentQuote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderRef: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed payment quote */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuanceOrderPaymentQuoteResponse"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Order not found, or owned by another user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Order not awaiting payment, expired, missing external verified wallet, or missing escrow configuration */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Blockchain node unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+        };
+    };
+    submitIssuanceOrderAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderRef: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitIssuanceOrderAuthorizationRequest"];
+            };
+        };
+        responses: {
+            /** @description Escrow deposit confirmed and settlement scheduled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmitIssuanceOrderAuthorizationResponse"];
+                };
+            };
+            /** @description Malformed authorization parameters or invalid signature */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Order not found, or owned by another user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Order cannot be paid on-chain, reservation expired, or deposit reverted on-chain */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Blockchain node unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+        };
+    };
+    cancelIssuanceOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderRef: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Order cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateIssuanceOrderResponse"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Caller is neither the order owner nor an ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Order not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Order is no longer cancellable (expired, paid, or escrow deposit detected) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Blockchain node unavailable while checking escrow state */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+        };
+    };
+    retryIssuanceOrderDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderRef: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Delivery retried or already completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateIssuanceOrderResponse"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Caller is not an ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Order not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Order is not in a retryable state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Delivery subsystem is not initialized */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+        };
+    };
+    refundIssuanceOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderRef: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundIssuanceOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Order refunded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateIssuanceOrderResponse"];
+                };
+            };
+            /** @description Invalid refund reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Caller is not an ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Order not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Order cannot be refunded (unpaid, cancelled, asset already funded, or shares transferred away) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Blockchain node unavailable while executing burn or escrow refund */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+        };
+    };
     GetFavoritesRealEstatesForUser: {
         parameters: {
             query?: never;
@@ -3691,8 +4625,26 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Request sent */
+            /** @description Request accepted; deployment continues in the background. */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description No valid token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description The caller is not MANAGER or ADMIN, or TREX initialization is disabled. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3718,6 +4670,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InitializeIdentityFactoryResponse"];
+                };
+            };
+            /** @description No valid token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description The caller is not MANAGER or ADMIN, or TREX initialization is disabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
                 };
             };
             /** @description Internal Server Error */
@@ -3749,6 +4719,24 @@ export interface operations {
                     "application/json": components["schemas"]["ConfigureAuthorityResponse"];
                 };
             };
+            /** @description No valid token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description The caller is not MANAGER or ADMIN, or TREX initialization is disabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
             /** @description Internal Server Error */
             500: {
                 headers: {
@@ -3769,8 +4757,26 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Request sent */
+            /** @description Request accepted; deployment continues in the background. */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description No valid token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description The caller is not MANAGER or ADMIN, or TREX initialization is disabled. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3789,8 +4795,77 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Request sent */
+            /** @description Request accepted; deployment continues in the background. */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description No valid token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description The caller is not MANAGER or ADMIN, or TREX initialization is disabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+        };
+    };
+    deployDvPEscrowAsync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeployDvPEscrowRequest"];
+            };
+        };
+        responses: {
+            /** @description Request accepted; deployment and configuration continue in the background. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Malformed JSON body, missing/zero/invalid address, or identical EURC and USDC addresses. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description No valid token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description The caller is not MANAGER or ADMIN, or TREX initialization is disabled. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

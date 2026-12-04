@@ -195,3 +195,124 @@ export function hasPaymentCurrency(
 ): boolean {
   return /^[A-Z]{3}$/.test(order.currencyCode?.trim() ?? "");
 }
+
+export function paymentProviderLabel(
+  provider: string | null | undefined,
+): string {
+  const code = provider?.trim().toUpperCase();
+  if (code === "ONCHAIN") return "Stablecoin on Base";
+  if (code === "MANUAL") return "Bank transfer";
+  return "Pending";
+}
+
+export function refundReasonLabel(
+  reason: string | null | undefined,
+): string | null {
+  const code = reason?.trim().toUpperCase();
+  if (!code) return null;
+  if (code === "PLATFORM") return "Platform-initiated";
+  if (code === "INVESTOR_REQUEST") return "Requested by investor";
+  return reason?.trim() ?? null;
+}
+
+/**
+ * Investor self-service cancellation is allowed strictly while the order is
+ * awaiting payment, has no recorded payment provider or deposit tx hash, and
+ * its 15-minute reservation has not yet expired.
+ */
+export function canInvestorCancelOrder(
+  order: Pick<
+    IssuanceOrder,
+    "statusCode" | "paymentProvider" | "paymentTxHash" | "reservationExpiresAt"
+  >,
+  now = Date.now(),
+): boolean {
+  return (
+    order.statusCode === "AWAITING_PAYMENT" &&
+    !order.paymentProvider &&
+    !order.paymentTxHash &&
+    reservationDeadlineState(order.reservationExpiresAt, now) === "active"
+  );
+}
+
+export type AdminOrderActionMatrix = {
+  canConfirmManualPayment: boolean;
+  canRetryDelivery: boolean;
+  canRefund: boolean;
+  canCancelUnpaid: boolean;
+  onChainSettledRefundBlockedReason: string | null;
+};
+
+const PRE_DELIVERY_REFUNDABLE = new Set([
+  "PAYMENT_CONFIRMED",
+  "DELIVERY_FAILED",
+  "REFUND_PENDING",
+]);
+
+const POST_DELIVERY_MANUAL_REFUNDABLE = new Set([
+  "DELIVERED",
+  "CLOSED",
+  "REVERSAL_FAILED",
+]);
+
+/**
+ * Computes the exact ADMIN-only action matrix for back-office order management.
+ * Managers can inspect orders but cannot execute any of these mutations.
+ */
+export function getAdminOrderActions(
+  order: Pick<
+    IssuanceOrder,
+    "statusCode" | "paymentProvider" | "reservationExpiresAt" | "currencyCode"
+  >,
+  options: {
+    isAdmin: boolean;
+    now?: number;
+    assetStatus?: string | null;
+  },
+): AdminOrderActionMatrix {
+  const now = options.now ?? Date.now();
+  const provider = order.paymentProvider?.trim().toUpperCase() || null;
+  const isSettledOnChain =
+    provider === "ONCHAIN" &&
+    (order.statusCode === "DELIVERED" || order.statusCode === "CLOSED");
+
+  const onChainSettledRefundBlockedReason = isSettledOnChain
+    ? "Atomic DvP settlement has already transferred net proceeds to the issuer and fees to treasury; settled on-chain orders cannot be refunded."
+    : null;
+
+  if (!options.isAdmin) {
+    return {
+      canConfirmManualPayment: false,
+      canRetryDelivery: false,
+      canRefund: false,
+      canCancelUnpaid: false,
+      onChainSettledRefundBlockedReason,
+    };
+  }
+
+  const canConfirmManualPayment =
+    order.statusCode === "AWAITING_PAYMENT" &&
+    !provider &&
+    reservationDeadlineState(order.reservationExpiresAt, now) === "active" &&
+    hasPaymentCurrency(order);
+
+  const canRetryDelivery =
+    order.statusCode === "DELIVERY_FAILED" ||
+    order.statusCode === "PAYMENT_CONFIRMED";
+
+  const canCancelUnpaid = order.statusCode === "AWAITING_PAYMENT" && !provider;
+
+  const canRefundPreDelivery = PRE_DELIVERY_REFUNDABLE.has(order.statusCode);
+  const canRefundPostDeliveryManual =
+    provider === "MANUAL" &&
+    POST_DELIVERY_MANUAL_REFUNDABLE.has(order.statusCode) &&
+    options.assetStatus === "fundraising";
+
+  return {
+    canConfirmManualPayment,
+    canRetryDelivery,
+    canRefund: canRefundPreDelivery || canRefundPostDeliveryManual,
+    canCancelUnpaid,
+    onChainSettledRefundBlockedReason,
+  };
+}

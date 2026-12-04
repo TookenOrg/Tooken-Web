@@ -27,7 +27,11 @@ import {
   formatRecordedMoney,
   formatRelative,
 } from "@/lib/format";
-import { reservationDeadlineState } from "@/lib/order-book";
+import {
+  paymentProviderLabel,
+  refundReasonLabel,
+  reservationDeadlineState,
+} from "@/lib/order-book";
 import { type OrderCategory, orderCategory } from "@/lib/portfolio";
 import { isOrderInFlight } from "@/lib/status";
 import { cn } from "@/lib/utils";
@@ -210,8 +214,8 @@ export default function OrdersPage() {
                     <TableHead className="pl-5">Reference</TableHead>
                     <TableHead>Offering</TableHead>
                     <TableHead className="text-right">Quantity</TableHead>
-                    <TableHead className="text-right">Unit price</TableHead>
                     <TableHead className="text-right">Amount due</TableHead>
+                    <TableHead>Payment</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="pr-5 text-right">Created</TableHead>
                   </TableRow>
@@ -233,16 +237,25 @@ export default function OrdersPage() {
                         </Link>
                       </TableCell>
                       <TableCell className="max-w-56 break-words font-medium text-ink">
-                        {titleOf(o)}
+                        <div>{titleOf(o)}</div>
+                        <div className="text-xs font-normal text-muted-foreground tabular">
+                          {formatRecordedMoney(o.unitPrice, o.currencyCode)} /
+                          share
+                        </div>
                       </TableCell>
                       <TableCell className="text-right tabular">
                         {formatNumber(o.tokenQuantity)}
                       </TableCell>
-                      <TableCell className="text-right tabular">
-                        {formatRecordedMoney(o.unitPrice, o.currencyCode)}
-                      </TableCell>
                       <TableCell className="text-right font-medium tabular">
                         {formatRecordedMoney(o.amountDue, o.currencyCode)}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {paymentProviderLabel(o.paymentProvider)}
+                        {o.refundReason ? (
+                          <div className="text-[11px]">
+                            Refund: {refundReasonLabel(o.refundReason)}
+                          </div>
+                        ) : null}
                       </TableCell>
                       <TableCell>
                         <OrderStatusBadge code={o.statusCode} />
@@ -259,7 +272,7 @@ export default function OrdersPage() {
                                   className="mt-1 block font-medium text-ink underline"
                                   onClick={(event) => event.stopPropagation()}
                                 >
-                                  Payment details
+                                  Pay now · Payment details
                                 </Link>
                               </>
                             ) : reservationDeadlineState(
@@ -305,7 +318,8 @@ export default function OrdersPage() {
                     <div className="flex items-end justify-between text-xs text-muted-foreground tabular">
                       <span>
                         {formatNumber(o.tokenQuantity)} ×{" "}
-                        {formatRecordedMoney(o.unitPrice, o.currencyCode)}
+                        {formatRecordedMoney(o.unitPrice, o.currencyCode)} ·{" "}
+                        {paymentProviderLabel(o.paymentProvider)}
                         <br />
                         {formatRelative(o.createdAt)}
                       </span>
@@ -319,7 +333,7 @@ export default function OrdersPage() {
                           o.reservationExpiresAt,
                           now,
                         ) === "active"
-                          ? `Payment details · due ${formatDateTime(o.reservationExpiresAt)}`
+                          ? `Pay now · Payment details · due ${formatDateTime(o.reservationExpiresAt)}`
                           : reservationDeadlineState(
                                 o.reservationExpiresAt,
                                 now,

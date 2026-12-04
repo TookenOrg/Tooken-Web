@@ -36,6 +36,26 @@ vi.mock("@/lib/api/hooks", () => ({
       refetch: state.refreshRegistry,
     };
   },
+  useMyWallet: () => ({
+    data: {
+      user_id: 7,
+      has_wallet: false,
+      is_verified: false,
+      can_pay_onchain: false,
+    },
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+  useCreateWalletChallenge: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useLinkWallet: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
 }));
 
 function investor(overrides: Partial<User> = {}): User {

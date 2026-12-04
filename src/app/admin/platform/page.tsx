@@ -5,12 +5,15 @@ import { useState } from "react";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useOptionalSession } from "@/lib/auth/session-context";
 import { IdentityConsole } from "./_components/identity-console";
 import { InitWizard } from "./_components/init-wizard";
 import { TokenConsole } from "./_components/token-console";
 import { TrexSuiteLookup } from "./_components/trex-suite";
 
 export default function PlatformPage() {
+  const session = useOptionalSession();
+  const isAdmin = session ? session.isAdmin : true;
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [advancedVisited, setAdvancedVisited] = useState(false);
   const [section, setSection] = useState("init");
@@ -20,7 +23,7 @@ export default function PlatformPage() {
       <PageHeader
         eyebrow="Infrastructure"
         title="Blockchain & platform"
-        description="Inspect the ERC-3643 (T-REX) suite. Exceptional operations are reserved for administrators."
+        description="Inspect the ERC-3643 (T-REX) suite and initialize singleton contracts. Direct identity and token calls are reserved for administrators."
         breadcrumbs={[
           { label: "Back office", href: "/admin" },
           { label: "Blockchain platform" },
@@ -68,13 +71,17 @@ export default function PlatformPage() {
                     <TabsTrigger value="init" className="gap-1.5">
                       <Blocks className="size-4" aria-hidden /> Initialisation
                     </TabsTrigger>
-                    <TabsTrigger value="identity" className="gap-1.5">
-                      <Fingerprint className="size-4" aria-hidden /> Identity &
-                      claims
-                    </TabsTrigger>
-                    <TabsTrigger value="tokens" className="gap-1.5">
-                      <Coins className="size-4" aria-hidden /> Tokens
-                    </TabsTrigger>
+                    {isAdmin ? (
+                      <>
+                        <TabsTrigger value="identity" className="gap-1.5">
+                          <Fingerprint className="size-4" aria-hidden />{" "}
+                          Identity & claims
+                        </TabsTrigger>
+                        <TabsTrigger value="tokens" className="gap-1.5">
+                          <Coins className="size-4" aria-hidden /> Tokens
+                        </TabsTrigger>
+                      </>
+                    ) : null}
                   </TabsList>
                 </div>
                 <TabsContent
@@ -85,22 +92,26 @@ export default function PlatformPage() {
                 >
                   <InitWizard />
                 </TabsContent>
-                <TabsContent
-                  value="identity"
-                  forceMount
-                  hidden={section !== "identity"}
-                  className="mt-0"
-                >
-                  <IdentityConsole />
-                </TabsContent>
-                <TabsContent
-                  value="tokens"
-                  forceMount
-                  hidden={section !== "tokens"}
-                  className="mt-0"
-                >
-                  <TokenConsole />
-                </TabsContent>
+                {isAdmin ? (
+                  <>
+                    <TabsContent
+                      value="identity"
+                      forceMount
+                      hidden={section !== "identity"}
+                      className="mt-0"
+                    >
+                      <IdentityConsole />
+                    </TabsContent>
+                    <TabsContent
+                      value="tokens"
+                      forceMount
+                      hidden={section !== "tokens"}
+                      className="mt-0"
+                    >
+                      <TokenConsole />
+                    </TabsContent>
+                  </>
+                ) : null}
               </Tabs>
             ) : null}
           </section>

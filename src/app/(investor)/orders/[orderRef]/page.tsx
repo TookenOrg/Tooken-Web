@@ -7,9 +7,13 @@ import {
   CircleAlert,
   FileQuestion,
   RefreshCw,
+  XCircle,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { HashValue } from "@/components/app/hash-value";
 import { ImageWithLoader } from "@/components/app/image-with-loader";
 import { KeyValueList } from "@/components/app/key-value";
@@ -23,17 +27,29 @@ import {
 } from "@/components/app/status-badges";
 import { TookenLoader } from "@/components/app/tooken-loader";
 import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api/client";
-import { useOrder, useRealEstate } from "@/lib/api/hooks";
+import { ApiError, errorMessage } from "@/lib/api/client";
+import { useCancelOrder, useOrder, useRealEstate } from "@/lib/api/hooks";
+import { useSession } from "@/lib/auth/session-context";
 import {
   formatDateTime,
   formatNumber,
   formatPercent,
   formatRecordedMoney,
 } from "@/lib/format";
-import { hasPaymentCurrency, reservationDeadlineState } from "@/lib/order-book";
+import {
+  canInvestorCancelOrder,
+  hasPaymentCurrency,
+  paymentProviderLabel,
+  refundReasonLabel,
+  reservationDeadlineState,
+} from "@/lib/order-book";
 import { isOrderInFlight, orderStatusMeta } from "@/lib/status";
 import { cn } from "@/lib/utils";
+import {
+  DvpCheckoutPanel,
+  DvpSettlementTracker,
+} from "../../_components/dvp-checkout-panel";
+import { EmergencyReclaimPanel } from "../../_components/emergency-reclaim-panel";
 import { OrderPaymentSection } from "../../_components/order-payment-section";
 import { OrderTimeline } from "../../_components/order-timeline";
 import { useNow } from "../../_components/use-now";
@@ -43,7 +59,18 @@ const FEE_LABEL: Record<string, string> = { ENTRY: "Entry fee" };
 export default function OrderDetailPage() {
   const params = useParams<{ orderRef: string }>();
   const orderRef = params.orderRef ?? "";
-  const query = useOrder(orderRef || undefined);
+  const { user, refreshUser } = useSession();
+  const [directDepositTxHash, setDirectDepositTxHash] = useState<string | null>(
+    null,
+  );
+  const [reclaimTxHash, setReclaimTxHash] = useState<string | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  const query = useOrder(orderRef || undefined, {
+    forcePoll: Boolean(directDepositTxHash || reclaimTxHash),
+  });
+  const cancelOrder = useCancelOrder();
   const order = query.data;
   const estate = useRealEstate(order?.realEstateId);
   const now = useNow(1000, order?.statusCode === "AWAITING_PAYMENT");
@@ -86,7 +113,28 @@ export default function OrderDetailPage() {
 
   const meta = orderStatusMeta(order.statusCode);
   const awaiting = order.statusCode === "AWAITING_PAYMENT";
-  const live = isOrderInFlight(order.statusCode);
+  const live =
+    isOrderInFlight(order.statusCode) ||
+    Boolean(directDepositTxHash || reclaimTxHash);
+  const canCancel = canInvestorCancelOrder(order, now);
+  const refundReason = refundReasonLabel(order.refundReason);
+
+  const handleConfirmCancel = () => {
+    setCancelError(null);
+    cancelOrder.mutate(order.orderRef, {
+      onSuccess: () => {
+        setCancelOpen(false);
+        toast.success("Your order has been cancelled.");
+      },
+      onError: (err) => {
+        setCancelOpen(false);
+        setCancelError(errorMessage(err));
+        if (err instanceof ApiError && err.status === 409) {
+          void query.refetch();
+        }
+      },
+    });
+  };
   const title =
     estate.data?.title ??
     order.realEstateTitle ??
@@ -145,6 +193,17 @@ export default function OrderDetailPage() {
                 Auto-refreshing
               </span>
             ) : null}
+            {canCancel ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCancelOpen(true)}
+                disabled={cancelOrder.isPending}
+              >
+                <XCircle /> Cancel my order
+              </Button>
+            ) : null}
             <Button asChild variant="outline" size="sm">
               <Link href="/orders">
                 <ArrowLeft /> All orders
@@ -155,6 +214,16 @@ export default function OrderDetailPage() {
       />
 
       <div className="space-y-6">
+        {cancelError ? (
+          <div
+            role="alert"
+            className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-950"
+          >
+            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>{cancelError}</span>
+          </div>
+        ) : null}
+
         <Panel>
           <PanelHeader
             title="Order progress"
@@ -180,7 +249,28 @@ export default function OrderDetailPage() {
           </PanelBody>
         </Panel>
 
+        <DvpSettlementTracker
+          order={order}
+          directDepositTxHash={directDepositTxHash}
+        />
+
+        <DvpCheckoutPanel
+          order={order}
+          user={user}
+          refreshUser={refreshUser}
+          onOrderRefresh={() => void query.refetch()}
+          onDirectDepositMined={(tx) => setDirectDepositTxHash(tx)}
+        />
+
         <OrderPaymentSection order={order} />
+
+        <EmergencyReclaimPanel
+          order={order}
+          onReclaimed={(tx) => {
+            setReclaimTxHash(tx);
+            void query.refetch();
+          }}
+        />
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="min-w-0 space-y-6 lg:col-span-7">
@@ -236,25 +326,82 @@ export default function OrderDetailPage() {
             <Panel>
               <PanelHeader
                 title="On-chain delivery"
-                description="ERC-3643 security tokens minted to your on-chain identity."
+                description="ERC-3643 security tokens and escrow settlement transactions."
               />
               <PanelBody>
                 <KeyValueList
                   items={[
                     {
+                      label: "Payment mode",
+                      value: paymentProviderLabel(order.paymentProvider),
+                    },
+                    ...(order.paymentTxHash
+                      ? [
+                          {
+                            label: "Escrow deposit tx",
+                            value: (
+                              <HashValue
+                                value={order.paymentTxHash}
+                                explorerKind="tx"
+                              />
+                            ),
+                          },
+                        ]
+                      : []),
+                    {
                       label: "Delivery transaction",
                       value: order.deliveryTxHash ? (
-                        <HashValue value={order.deliveryTxHash} />
+                        <HashValue
+                          value={order.deliveryTxHash}
+                          explorerKind="tx"
+                        />
                       ) : (
                         <span className="text-muted-foreground">
                           {live ? "Pending" : "—"}
                         </span>
                       ),
                     },
+                    ...(order.refundTxHash
+                      ? [
+                          {
+                            label: "Refund transaction",
+                            value: (
+                              <HashValue
+                                value={order.refundTxHash}
+                                explorerKind="tx"
+                              />
+                            ),
+                          },
+                        ]
+                      : []),
+                    ...(order.reversalTxHash
+                      ? [
+                          {
+                            label: "Share reversal tx",
+                            value: (
+                              <HashValue
+                                value={order.reversalTxHash}
+                                explorerKind="tx"
+                              />
+                            ),
+                          },
+                        ]
+                      : []),
+                    ...(refundReason
+                      ? [
+                          {
+                            label: "Refund reason",
+                            value: refundReason,
+                          },
+                        ]
+                      : []),
                     {
                       label: "Token contract",
                       value: tokenAddress ? (
-                        <HashValue value={tokenAddress} />
+                        <HashValue
+                          value={tokenAddress}
+                          explorerKind="address"
+                        />
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       ),
@@ -373,6 +520,17 @@ export default function OrderDetailPage() {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={cancelOpen}
+        onOpenChange={setCancelOpen}
+        title="Cancel this reservation?"
+        description="Your reserved shares will be released immediately so other investors can subscribe. This cannot be undone."
+        confirmLabel="Cancel my order"
+        destructive
+        pending={cancelOrder.isPending}
+        onConfirm={handleConfirmCancel}
+      />
     </div>
   );
 }

@@ -6,12 +6,17 @@ import {
   Building2,
   CheckCircle2,
   Clock,
+  RotateCcw,
   ShieldAlert,
+  Undo2,
+  XCircle,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { toast } from "sonner";
 import { useNow } from "@/app/(investor)/_components/use-now";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { HashValue } from "@/components/app/hash-value";
 import { ImageWithLoader } from "@/components/app/image-with-loader";
 import { KeyValueList } from "@/components/app/key-value";
@@ -27,8 +32,18 @@ import {
 import { TookenLoader } from "@/components/app/tooken-loader";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api/client";
-import { useOrder, useRealEstate } from "@/lib/api/hooks";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { ApiError, errorMessage } from "@/lib/api/client";
+import {
+  useCancelOrder,
+  useOrder,
+  useRealEstate,
+  useRetryOrderDelivery,
+} from "@/lib/api/hooks";
 import type { IssuanceOrder } from "@/lib/api/types";
 import { useSession } from "@/lib/auth/session-context";
 import {
@@ -38,22 +53,31 @@ import {
   formatRecordedMoney,
   formatRelative,
 } from "@/lib/format";
-import { hasPaymentCurrency, reservationDeadlineState } from "@/lib/order-book";
+import {
+  getAdminOrderActions,
+  hasPaymentCurrency,
+  paymentProviderLabel,
+  refundReasonLabel,
+  reservationDeadlineState,
+} from "@/lib/order-book";
 import { countryName } from "@/lib/reference";
 import { isOrderInFlight, orderStatusMeta, orderTimeline } from "@/lib/status";
+import { cn } from "@/lib/utils";
 import { StepTimeline } from "../../_components/step-timeline";
 import {
   investorLabel,
   useBackOfficeDirectory,
 } from "../../_components/use-directory";
 import { ConfirmPaymentDialog } from "../_components/confirm-payment-dialog";
+import { RefundOrderDialog } from "../_components/refund-order-dialog";
 
 type ObservedEvent = { at: string; status: string };
 
 export default function AdminOrderDetailPage() {
   const params = useParams<{ orderRef: string }>();
   const orderRef = decodeURIComponent(params.orderRef ?? "");
-  const order = useOrder(orderRef);
+  const [retryPollBoost, setRetryPollBoost] = useState(false);
+  const order = useOrder(orderRef, { forcePoll: retryPollBoost });
 
   if (order.isPending) return <PageSkeleton />;
   if (order.isError) {
@@ -89,14 +113,32 @@ export default function AdminOrderDetailPage() {
       </>
     );
   }
-  return <OrderDetail order={order.data} />;
+  return (
+    <OrderDetail
+      order={order.data}
+      onForcePoll={() => setRetryPollBoost(true)}
+      onRefetch={() => void order.refetch()}
+    />
+  );
 }
 
-function OrderDetail({ order }: { order: IssuanceOrder }) {
+function OrderDetail({
+  order,
+  onForcePoll,
+  onRefetch,
+}: {
+  order: IssuanceOrder;
+  onForcePoll: () => void;
+  onRefetch: () => void;
+}) {
   const { isAdmin } = useSession();
   const { investors, canSeeInvestors } = useBackOfficeDirectory();
   const estate = useRealEstate(order.realEstateId);
+  const retryDelivery = useRetryOrderDelivery();
+  const cancelOrder = useCancelOrder();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [refundOpen, setRefundOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const observed = useObservedStatuses(order);
 
   const investor = investors.get(order.userId);
@@ -111,6 +153,45 @@ function OrderDetail({ order }: { order: IssuanceOrder }) {
   const lapsed = deadline === "lapsed";
   const token = estate.data?.token;
   const currency = order.currencyCode;
+  const actions = getAdminOrderActions(order, {
+    isAdmin,
+    now,
+    assetStatus: estate.data?.status,
+  });
+  const refundReason = refundReasonLabel(order.refundReason);
+
+  const handleRetryDelivery = () => {
+    retryDelivery.mutate(order.orderRef, {
+      onSuccess: () => {
+        onForcePoll();
+        onRefetch();
+        toast.success("Delivery retry launched", {
+          description: "Monitoring settlement progression on Base.",
+        });
+      },
+      onError: (err) => {
+        toast.error("Could not retry delivery", {
+          description: errorMessage(err),
+        });
+      },
+    });
+  };
+
+  const handleCancelOrder = () => {
+    cancelOrder.mutate(order.orderRef, {
+      onSuccess: () => {
+        setCancelOpen(false);
+        toast.success("Reservation cancelled");
+      },
+      onError: (err) => {
+        setCancelOpen(false);
+        onRefetch();
+        toast.error("Could not cancel reservation", {
+          description: errorMessage(err),
+        });
+      },
+    });
+  };
 
   const steps = orderTimeline(order.statusCode).map((s) => ({
     ...s,
@@ -145,26 +226,76 @@ function OrderDetail({ order }: { order: IssuanceOrder }) {
           { label: order.orderRef },
         ]}
         actions={
-          awaiting ? (
-            isAdmin && deadline === "active" && hasPaymentCurrency(order) ? (
-              <Button
-                className="bg-brand text-brand-foreground hover:bg-brand-light"
-                onClick={() => setConfirmOpen(true)}
-              >
-                <Banknote /> Confirm payment received
-              </Button>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {!isAdmin
-                  ? "Only administrators can confirm payments."
-                  : lapsed
+          !isAdmin ? (
+            <p className="text-sm text-muted-foreground">
+              Only administrators can execute payment, retry, refund or
+              cancellation actions.
+            </p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              {actions.canConfirmManualPayment ? (
+                <Button
+                  className="bg-brand text-brand-foreground hover:bg-brand-light"
+                  onClick={() => setConfirmOpen(true)}
+                >
+                  <Banknote /> Confirm manual payment
+                </Button>
+              ) : awaiting && !order.paymentProvider ? (
+                <span className="text-sm text-muted-foreground">
+                  {lapsed
                     ? "The reservation has ended; awaiting the server status."
                     : deadline === "unknown"
                       ? "The reservation deadline is unavailable."
                       : "The payment currency is unavailable; refresh the order."}
-              </p>
-            )
-          ) : null
+                </span>
+              ) : null}
+
+              {actions.canRetryDelivery ? (
+                <Button
+                  variant="outline"
+                  disabled={retryDelivery.isPending}
+                  onClick={handleRetryDelivery}
+                >
+                  <RotateCcw
+                    className={cn(
+                      retryDelivery.isPending &&
+                        "animate-spin motion-reduce:animate-none",
+                    )}
+                  />
+                  Retry delivery
+                </Button>
+              ) : null}
+
+              {actions.canRefund ? (
+                <Button variant="outline" onClick={() => setRefundOpen(true)}>
+                  <Undo2 /> Refund order
+                </Button>
+              ) : actions.onChainSettledRefundBlockedReason ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-block">
+                      <Button variant="outline" disabled>
+                        <Undo2 /> Refund order
+                      </Button>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-xs text-xs">
+                    {actions.onChainSettledRefundBlockedReason}
+                  </TooltipContent>
+                </Tooltip>
+              ) : null}
+
+              {actions.canCancelUnpaid ? (
+                <Button
+                  variant="outline"
+                  disabled={cancelOrder.isPending}
+                  onClick={() => setCancelOpen(true)}
+                >
+                  <XCircle /> Cancel reservation
+                </Button>
+              ) : null}
+            </div>
+          )
         }
       />
 
@@ -314,22 +445,93 @@ function OrderDetail({ order }: { order: IssuanceOrder }) {
 
             <Panel>
               <PanelHeader
-                title="On-chain delivery"
-                description="ERC-3643 security token minted to the investor's identity."
+                title="On-chain delivery & settlement"
+                description="Escrow deposit, atomic DvP delivery, and refund/reversal hashes."
               />
               <PanelBody className="py-2">
                 <KeyValueList
                   items={[
                     {
+                      label: "Payment mode",
+                      value: paymentProviderLabel(order.paymentProvider),
+                    },
+                    ...(order.payoutWalletAddress
+                      ? [
+                          {
+                            label: "Frozen payout wallet",
+                            value: (
+                              <HashValue
+                                value={order.payoutWalletAddress}
+                                explorerKind="address"
+                              />
+                            ),
+                          },
+                        ]
+                      : []),
+                    ...(order.paymentTxHash
+                      ? [
+                          {
+                            label: "Escrow deposit tx",
+                            value: (
+                              <HashValue
+                                value={order.paymentTxHash}
+                                size={10}
+                                explorerKind="tx"
+                              />
+                            ),
+                          },
+                        ]
+                      : []),
+                    {
                       label: "Delivery transaction",
                       value: order.deliveryTxHash ? (
-                        <HashValue value={order.deliveryTxHash} size={10} />
+                        <HashValue
+                          value={order.deliveryTxHash}
+                          size={10}
+                          explorerKind="tx"
+                        />
                       ) : (
                         <span className="text-muted-foreground">
                           {settling ? "Pending signature…" : "Not minted"}
                         </span>
                       ),
                     },
+                    ...(order.refundTxHash
+                      ? [
+                          {
+                            label: "Refund transaction",
+                            value: (
+                              <HashValue
+                                value={order.refundTxHash}
+                                size={10}
+                                explorerKind="tx"
+                              />
+                            ),
+                          },
+                        ]
+                      : []),
+                    ...(order.reversalTxHash
+                      ? [
+                          {
+                            label: "Share reversal (burn) tx",
+                            value: (
+                              <HashValue
+                                value={order.reversalTxHash}
+                                size={10}
+                                explorerKind="tx"
+                              />
+                            ),
+                          },
+                        ]
+                      : []),
+                    ...(refundReason
+                      ? [
+                          {
+                            label: "Refund reason",
+                            value: refundReason,
+                          },
+                        ]
+                      : []),
                     {
                       label: "Token",
                       value: token?.symbol
@@ -345,6 +547,7 @@ function OrderDetail({ order }: { order: IssuanceOrder }) {
                           value={
                             token?.address ?? estate.data?.contract_address
                           }
+                          explorerKind="address"
                         />
                       ),
                     },
@@ -554,6 +757,24 @@ function OrderDetail({ order }: { order: IssuanceOrder }) {
         investorLabel={investorLabel(order.userId, investor)}
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
+      />
+
+      <RefundOrderDialog
+        order={order}
+        investorLabel={investorLabel(order.userId, investor)}
+        open={refundOpen}
+        onOpenChange={setRefundOpen}
+      />
+
+      <ConfirmDialog
+        open={cancelOpen}
+        onOpenChange={setCancelOpen}
+        title={`Cancel reservation ${order.orderRef}?`}
+        description="This unpaid reservation will be cancelled immediately and its shares returned to available stock."
+        confirmLabel="Cancel reservation"
+        destructive
+        pending={cancelOrder.isPending}
+        onConfirm={handleCancelOrder}
       />
     </>
   );

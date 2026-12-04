@@ -41,7 +41,7 @@ import {
   useOrders,
   useRealEstate,
 } from "@/lib/api/hooks";
-import type { RealEstate } from "@/lib/api/types";
+import type { RealEstate, User } from "@/lib/api/types";
 import { useSession } from "@/lib/auth/session-context";
 import {
   addDecimal,
@@ -71,6 +71,12 @@ import {
 } from "@/lib/portfolio";
 import { canInvest } from "@/lib/status";
 import { cn } from "@/lib/utils";
+import { stablecoinSymbolForCurrency } from "@/lib/web3/dvp";
+import {
+  DvpCheckoutPanel,
+  DvpSettlementTracker,
+} from "../../../_components/dvp-checkout-panel";
+import { OfferingWalletReadiness } from "../../../_components/investor-wallet-panel";
 import { OrderPaymentSection } from "../../../_components/order-payment-section";
 
 type Step = "amount" | "review" | "done";
@@ -112,7 +118,7 @@ export default function BuyPage() {
   const params = useParams<{ id: string }>();
   const estateId = Number(params.id);
   const valid = Number.isInteger(estateId) && estateId > 0;
-  const { user, userLoading, isInvestor } = useSession();
+  const { user, userLoading, isInvestor, refreshUser } = useSession();
   const estate = useRealEstate(valid ? estateId : undefined);
   const orders = useOrders(isInvestor);
 
@@ -275,7 +281,9 @@ export default function BuyPage() {
       estate={e}
       crumbs={crumbs}
       committed={committedShares(orders.data, estateId)}
+      user={user}
       userId={user.id}
+      refreshUser={refreshUser}
       detailsAvailable={!estate.isError && !orders.isError}
       retryDetails={() => {
         if (estate.isError) estate.refetch();
@@ -325,14 +333,18 @@ function SubscriptionFlow({
   estate,
   crumbs,
   committed,
+  user,
   userId,
+  refreshUser,
   detailsAvailable,
   retryDetails,
 }: {
   estate: RealEstate;
   crumbs: { label: string; href?: string }[];
   committed: number;
+  user: User;
   userId: number;
+  refreshUser?: () => Promise<unknown>;
   detailsAvailable: boolean;
   retryDetails: () => void;
 }) {
@@ -373,11 +385,17 @@ function SubscriptionFlow({
   const [storageMessage, setStorageMessage] = useState<string | null>(null);
   const [orderRef, setOrderRef] = useState<string>();
   const [checkedOrderRef, setCheckedOrderRef] = useState<string>();
+  const [directDepositTxHash, setDirectDepositTxHash] = useState<string | null>(
+    null,
+  );
   const stepHeadingRef = useRef<HTMLSpanElement>(null);
   const doneHeadingRef = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef<Step>("amount");
   const create = useCreateOrder();
-  const orderQuery = useOrder(orderRef);
+  const orderQuery = useOrder(orderRef, {
+    forcePoll: Boolean(directDepositTxHash),
+  });
+  const stablecoin = stablecoinSymbolForCurrency(currency);
 
   const title = estate.title ?? `Offering #${estate.id}`;
   const pendingIntent = !!intent?.submitted && !intent.orderRef;
@@ -591,6 +609,7 @@ function SubscriptionFlow({
     setStorageMessage(null);
     setIntent(null);
     setOrderRef(undefined);
+    setDirectDepositTxHash(null);
     setQty(minQty);
     setAmountMode("shares");
     setRawBudget("");
@@ -1096,9 +1115,22 @@ function SubscriptionFlow({
                             ),
                           },
                         ]),
-                    { label: "Settlement", value: "Bank transfer" },
+                    {
+                      label: "Settlement",
+                      value: stablecoin
+                        ? `Instant gasless ${stablecoin} on Base or bank transfer`
+                        : "Bank transfer",
+                    },
                   ]}
                 />
+
+                {stablecoin ? (
+                  <OfferingWalletReadiness
+                    user={user}
+                    refreshUser={refreshUser}
+                    currencyCode={currency}
+                  />
+                ) : null}
 
                 <fieldset className="space-y-3">
                   <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -1238,6 +1270,18 @@ function SubscriptionFlow({
                 </Panel>
               ) : placed ? (
                 <>
+                  <DvpSettlementTracker
+                    order={placed}
+                    directDepositTxHash={directDepositTxHash}
+                  />
+                  <DvpCheckoutPanel
+                    order={placed}
+                    user={user}
+                    refreshUser={refreshUser}
+                    onOrderRefresh={() => void orderQuery.refetch()}
+                    onDirectDepositMined={(tx) => setDirectDepositTxHash(tx)}
+                    onCreateNewOrder={startAnother}
+                  />
                   <OrderPaymentSection order={placed} />
 
                   <Panel>

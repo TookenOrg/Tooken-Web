@@ -44,14 +44,14 @@ export function SettlementInstructions({
             },
             ...(isDemo
               ? [
-                { label: "Beneficiary", value: "Tooken Escrow S.A. (demo)" },
-                {
-                  label: "IBAN",
-                  value: <HashValue value={DEMO_IBAN} full />,
-                  hint: "Demonstration account",
-                },
-                { label: "BIC", value: DEMO_BIC, mono: true },
-              ]
+                  { label: "Beneficiary", value: "Tooken Escrow S.A. (demo)" },
+                  {
+                    label: "IBAN",
+                    value: <HashValue value={DEMO_IBAN} full />,
+                    hint: "Demonstration account",
+                  },
+                  { label: "BIC", value: DEMO_BIC, mono: true },
+                ]
               : []),
           ]}
         />
