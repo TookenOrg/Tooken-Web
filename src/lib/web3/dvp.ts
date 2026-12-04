@@ -233,7 +233,7 @@ export function rememberEscrowAddress(
 }
 
 export function resolveEscrowAddress(): Hex | null {
-  const envAddr = process.env.NEXT_PUBLIC_DVP_ESCROW_ADDRESS?.trim();
+  const envAddr = process.env.DVP_ESCROW_ADDRESS?.trim();
   if (envAddr && isValidNonZeroEvmAddress(envAddr)) {
     return envAddr as Hex;
   }

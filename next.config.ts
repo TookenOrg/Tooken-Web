@@ -7,9 +7,17 @@ const backendUrl = (
 const nextConfig: NextConfig = {
   reactCompiler: true,
 
-  // DEMO_MODE gates illustrative accounts and bank details rendered by client
-  // components, so it must be inlined into the browser bundle at build time.
-  env: { DEMO_MODE: process.env.DEMO_MODE ?? "false" },
+  // Client-facing configuration is exposed without the NEXT_PUBLIC_ prefix
+  // and inlined into the browser bundle at build time (matching DEMO_MODE).
+  env: {
+    DEMO_MODE: process.env.DEMO_MODE ?? "false",
+    CHAIN_ID: process.env.CHAIN_ID ?? "",
+    WALLETCONNECT_PROJECT_ID: process.env.WALLETCONNECT_PROJECT_ID ?? "",
+    DVP_ESCROW_ADDRESS: process.env.DVP_ESCROW_ADDRESS ?? "",
+    BASE_RPC_URL: process.env.BASE_RPC_URL ?? "",
+    BASE_SEPOLIA_RPC_URL: process.env.BASE_SEPOLIA_RPC_URL ?? "",
+    LOCAL_RPC_URL: process.env.LOCAL_RPC_URL ?? "",
+  },
 
   // On-chain wallet rotation, relayer deposits, delivery retries and refunds
   // wait for block mining on Base before responding (up to 120s).

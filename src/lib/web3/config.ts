@@ -14,7 +14,7 @@ function buildConnectors(): CreateConnectorFn[] {
     }),
   ];
 
-  const wcProjectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID?.trim();
+  const wcProjectId = process.env.WALLETCONNECT_PROJECT_ID?.trim();
   if (wcProjectId) {
     connectors.push(
       walletConnect({
@@ -28,10 +28,9 @@ function buildConnectors(): CreateConnectorFn[] {
 }
 
 export function createWagmiConfig() {
-  const baseRpc = process.env.NEXT_PUBLIC_BASE_RPC_URL?.trim() || undefined;
-  const baseSepoliaRpc =
-    process.env.NEXT_PUBLIC_BASE_SEPOLIA_RPC_URL?.trim() || undefined;
-  const localRpc = process.env.NEXT_PUBLIC_LOCAL_RPC_URL?.trim() || undefined;
+  const baseRpc = process.env.BASE_RPC_URL?.trim() || undefined;
+  const baseSepoliaRpc = process.env.BASE_SEPOLIA_RPC_URL?.trim() || undefined;
+  const localRpc = process.env.LOCAL_RPC_URL?.trim() || undefined;
 
   return createConfig({
     chains: SUPPORTED_CHAINS,

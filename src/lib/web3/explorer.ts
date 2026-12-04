@@ -30,7 +30,7 @@ export function parseChainId(
 }
 
 export function getConfiguredChainId(): number | undefined {
-  return parseChainId(process.env.NEXT_PUBLIC_CHAIN_ID);
+  return parseChainId(process.env.CHAIN_ID);
 }
 
 export function rememberPlatformChainId(

@@ -4,7 +4,7 @@ import {
   toBytes,
   toFunctionSelector,
 } from "viem";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IssuanceOrderPaymentQuote } from "@/lib/api/types";
 import {
   buildDirectDepositArgs,
@@ -17,6 +17,7 @@ import {
   formatTokenUnits,
   isValidNonZeroEvmAddress,
   parseBaseUnits,
+  resolveEscrowAddress,
   TOOKEN_DVP_ESCROW_ABI,
 } from "./dvp";
 import {
@@ -75,6 +76,7 @@ function sampleQuote(): IssuanceOrderPaymentQuote {
 
 afterEach(() => {
   window.localStorage.clear();
+  vi.unstubAllEnvs();
 });
 
 describe("explorer URL helpers", () => {
@@ -102,11 +104,17 @@ describe("explorer URL helpers", () => {
     expect(getExplorerAddressUrl(8453, "not-an-address")).toBeNull();
   });
 
-  it("persists and resolves the platform chain ID from storage", () => {
+  it("persists and resolves the platform chain ID and escrow address from storage or unprefixed env vars", () => {
     expect(resolveExplorerChainId()).toBeUndefined();
+    vi.stubEnv("CHAIN_ID", "84532");
+    expect(resolveExplorerChainId()).toBe(84532);
+
     rememberPlatformChainId(8453);
     expect(resolveExplorerChainId()).toBe(8453);
     expect(resolveExplorerChainId(84532)).toBe(84532);
+
+    vi.stubEnv("DVP_ESCROW_ADDRESS", SAMPLE_ESCROW);
+    expect(resolveEscrowAddress()).toBe(SAMPLE_ESCROW);
   });
 });
 
