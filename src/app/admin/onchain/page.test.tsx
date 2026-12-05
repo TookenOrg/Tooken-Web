@@ -436,4 +436,121 @@ describe("on-chain health admin page", () => {
     await user.click(toggleBtn);
     expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
   });
+
+  it("renders multiple security tokens as a compact collapsed list sorted by health, with search, status filters, and click-to-expand details", async () => {
+    const TOKEN_A = {
+      address: "0x0000000000000000000000000000000000000101",
+      symbol: "TKN1",
+      name: "Residence Parc",
+    };
+    const TOKEN_B = {
+      address: "0x0000000000000000000000000000000000000102",
+      symbol: "TKN2",
+      name: "Loft Bastille",
+    };
+    const TOKEN_C = {
+      address: "0x0000000000000000000000000000000000000103",
+      symbol: "TKN3",
+      name: "Villa Bellecour",
+    };
+
+    state.contractsData = {
+      ...DEFAULT_PLATFORM,
+      tokens: [TOKEN_A, TOKEN_B, TOKEN_C],
+    };
+
+    state.fetchTokenHealth.mockImplementation(async ({ token }) => {
+      const isBroken = token.symbol === "TKN2";
+      return {
+        token,
+        linkedAsset: null,
+        identityRegistryAddress: SHARED_IRS,
+        decimals: 0,
+        rows: [
+          {
+            id: "token-supply",
+            label: "Issued shares (totalSupply)",
+            value: "250 / 1,000",
+            expected: "<= 1,000 total shares",
+            status: "info",
+          },
+          {
+            id: "token-agent-escrow",
+            label: "isAgent(escrow)",
+            value: isBroken ? "false" : "true",
+            address: ESCROW,
+            expected: "true",
+            status: isBroken ? "error" : "ok",
+            message: isBroken
+              ? "Escrow cannot mint shares on settlement."
+              : undefined,
+          },
+        ],
+      } satisfies TokenInspectionResult;
+    });
+
+    const user = userEvent.setup();
+    renderOnchainPage();
+
+    const tokensSection = document.getElementById("section-tokens");
+    expect(tokensSection).not.toBeNull();
+    const scoped = within(tokensSection as HTMLElement);
+
+    // Wait for token rows to load
+    expect(await scoped.findByText("TKN2")).toBeVisible();
+    expect(scoped.getByText("TKN1")).toBeVisible();
+    expect(scoped.getByText("TKN3")).toBeVisible();
+
+    // Multi-token mode starts collapsed so detail tables are hidden by default
+    expect(
+      scoped.queryByRole("table", { name: "On-chain checks for TKN2" }),
+    ).toBeNull();
+    expect(
+      scoped.queryByRole("table", { name: "On-chain checks for TKN1" }),
+    ).toBeNull();
+
+    // Degraded token (TKN2) is sorted first ahead of healthy tokens and previews its failing check
+    const rowButtons = scoped
+      .getAllByRole("button")
+      .filter((btn) =>
+        btn.getAttribute("aria-controls")?.startsWith("token-details-"),
+      );
+    expect(rowButtons).toHaveLength(3);
+    expect(rowButtons[0]).toHaveTextContent("TKN2");
+    expect(rowButtons[0]).toHaveTextContent("isAgent(escrow)");
+
+    // Clicking TKN2 unfolds only TKN2's detail table
+    await user.click(rowButtons[0]);
+    expect(rowButtons[0]).toHaveAttribute("aria-expanded", "true");
+    expect(
+      scoped.getByRole("table", { name: "On-chain checks for TKN2" }),
+    ).toBeVisible();
+    expect(
+      scoped.queryByRole("table", { name: "On-chain checks for TKN1" }),
+    ).toBeNull();
+
+    // Filter by "Attention (1)" shows only TKN2
+    await user.click(scoped.getByRole("button", { name: "Attention (1)" }));
+    expect(scoped.getByText("TKN2")).toBeVisible();
+    expect(scoped.queryByText("TKN1")).toBeNull();
+
+    // Switch back to "All (3)" and search by name
+    await user.click(scoped.getByRole("button", { name: "All (3)" }));
+    await user.type(
+      scoped.getByLabelText("Filter security tokens"),
+      "Bellecour",
+    );
+    expect(scoped.getByText("TKN3")).toBeVisible();
+    expect(scoped.queryByText("TKN2")).toBeNull();
+
+    // Expand all / Collapse all on visible tokens
+    await user.click(scoped.getByRole("button", { name: "Expand all" }));
+    expect(
+      scoped.getByRole("table", { name: "On-chain checks for TKN3" }),
+    ).toBeVisible();
+    await user.click(scoped.getByRole("button", { name: "Collapse all" }));
+    expect(
+      scoped.queryByRole("table", { name: "On-chain checks for TKN3" }),
+    ).toBeNull();
+  });
 });
