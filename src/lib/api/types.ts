@@ -55,6 +55,8 @@ export type KycOnChainSyncResponse = Schemas["KycOnChainSyncResponse"];
 export type KycOnChainStatus = Schemas["KycOnChainStatus"];
 
 export type TrexSuiteInfos = Schemas["TrexSuiteInfos"];
+export type PlatformContracts = Schemas["PlatformContracts"];
+export type PlatformToken = Schemas["PlatformToken"];
 export type ContractDetails = Schemas["ContractDetails"];
 export type TxHashName = Schemas["TxHashName"];
 export type IdentityInfos = Schemas["IdentityInfos"];

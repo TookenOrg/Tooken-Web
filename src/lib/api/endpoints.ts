@@ -25,6 +25,7 @@ import type {
   KycOnChainSyncResponse,
   KycVerification,
   KycVerificationRequest,
+  PlatformContracts,
   RealEstate,
   RealEstatePatchRequest,
   RealEstateSummary,
@@ -313,6 +314,10 @@ export const platformApi = {
       "/trex/suite",
       { query: { salt } },
     ),
+  getContracts: () =>
+    apiRequest<PlatformContracts>("/trex/platform/contracts", {
+      timeoutMs: 20_000,
+    }),
 };
 
 export const contractApi = {

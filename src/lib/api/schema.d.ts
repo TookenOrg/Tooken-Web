@@ -843,6 +843,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trex/platform/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get platform contract and security token addresses
+         * @description Returns the connected EVM chain ID, the backend operator signer address, every recorded platform singleton contract ordered alphabetically by role name, and every deployed security token. Available to MANAGER and ADMIN accounts regardless of whether TREX initialization routes are enabled.
+         */
+        get: operations["getPlatformContracts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/contract/identity": {
         parameters: {
             query?: never;
@@ -1226,6 +1246,40 @@ export interface components {
              * @example Identity
              */
             name: string;
+        };
+        PlatformToken: {
+            /**
+             * @description On-chain symbol of the security token.
+             * @example TKN5
+             */
+            symbol: string;
+            /**
+             * @description Human-readable name of the security token.
+             * @example Tooken Villa Belair #12
+             */
+            name: string;
+            /**
+             * @description EIP-55 checksummed contract address of the security token.
+             * @example 0x1234567890abcdef1234567890abcdef12345678
+             */
+            address: string;
+        };
+        PlatformContracts: {
+            /**
+             * Format: int64
+             * @description EVM chain ID reported by the connected node.
+             * @example 84532
+             */
+            chainId: number;
+            /**
+             * @description EIP-55 checksummed address of the backend operator signer.
+             * @example 0x27227c659d63Df40ce060eEe4698A21a4837a02D
+             */
+            operatorAddress: string;
+            /** @description Recorded platform singleton contracts ordered alphabetically by role name. */
+            contracts: components["schemas"]["ContractDetails"][];
+            /** @description Deployed security tokens ordered from oldest to newest. */
+            tokens: components["schemas"]["PlatformToken"][];
         };
         DeployDvPEscrowRequest: {
             /**
@@ -4909,6 +4963,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getPlatformContracts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Platform contract and security token addresses retrieved successfully. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformContracts"];
+                };
+            };
+            /** @description No valid token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description The caller is not MANAGER or ADMIN. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Internal server error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Blockchain client is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
             };
         };
     };

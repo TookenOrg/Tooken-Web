@@ -1,4 +1,5 @@
 import {
+  Activity,
   Blocks,
   Building2,
   FileCheck2,
@@ -91,6 +92,12 @@ export const ADMIN_NAV: NavSection[] = [
         label: "Blockchain platform",
         href: "/admin/platform",
         icon: Blocks,
+        visible: (s) => s.isStaff,
+      },
+      {
+        label: "On-chain health",
+        href: "/admin/onchain",
+        icon: Activity,
         visible: (s) => s.isStaff,
       },
     ],

@@ -49,6 +49,7 @@ export const queryKeys = {
   kycAll: ["kyc"] as const,
   kycOnChain: ["kyc", "onchain"] as const,
   favorites: (userId: number) => ["favorites", userId] as const,
+  platformContracts: ["platform-contracts"] as const,
   trexSuite: (salt?: string) => ["trex-suite", salt ?? ""] as const,
   tokenInfos: (address: string) => ["token-infos", address] as const,
 };
@@ -423,6 +424,16 @@ export function useDeployDvPEscrow() {
 }
 
 // --- Blockchain ------------------------------------------------------------
+
+export function usePlatformContracts(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: queryKeys.platformContracts,
+    queryFn: platformApi.getContracts,
+    enabled: options.enabled ?? true,
+    staleTime: 15_000,
+    retry: false,
+  });
+}
 
 export function useTrexSuite(salt?: string) {
   return useQuery({
