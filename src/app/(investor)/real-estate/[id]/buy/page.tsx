@@ -69,7 +69,7 @@ import {
   investmentShareBounds,
   maxSubscribable,
 } from "@/lib/portfolio";
-import { canInvest } from "@/lib/status";
+import { canInvest, isOrderSettled } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { stablecoinSymbolForCurrency } from "@/lib/web3/dvp";
 import {
@@ -561,6 +561,7 @@ function SubscriptionFlow({
     orderQuery.isError || checkedOrderRef !== orderRef
       ? undefined
       : orderQuery.data;
+  const settled = isOrderSettled(placed?.statusCode);
 
   const resumeLegacy = () => {
     if (!legacyIntent || intent?.submitted) return;
@@ -737,37 +738,49 @@ function SubscriptionFlow({
       ) : null}
 
       <ol className="mb-6 flex items-center gap-2 text-sm" aria-label="Steps">
-        {STEPS.map((s, i) => (
-          <li
-            key={s.key}
-            className="flex items-center gap-2"
-            aria-current={i === stepIndex ? "step" : undefined}
-          >
-            {i > 0 ? (
-              <span className="h-px w-6 bg-border sm:w-12" aria-hidden />
-            ) : null}
-            <span
-              className={cn(
-                "flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular",
-                i < stepIndex && "bg-emerald-500 text-white",
-                i === stepIndex && "bg-ink text-white",
-                i > stepIndex && "bg-muted text-muted-foreground",
-              )}
+        {STEPS.map((s, i) => {
+          const isCompleted =
+            i < stepIndex || (i === stepIndex && step === "done" && settled);
+          return (
+            <li
+              key={s.key}
+              className="flex items-center gap-2"
+              aria-current={i === stepIndex ? "step" : undefined}
             >
-              {i < stepIndex ? <CheckCircle2 className="size-3.5" /> : i + 1}
-            </span>
-            <span
-              className={cn(
-                i === stepIndex ? "inline" : "hidden sm:inline",
-                i === stepIndex
-                  ? "font-medium text-ink"
-                  : "text-muted-foreground",
-              )}
-            >
-              {s.label}
-            </span>
-          </li>
-        ))}
+              {i > 0 ? (
+                <span
+                  className={cn(
+                    "h-px w-6 sm:w-12",
+                    isCompleted ? "bg-emerald-500" : "bg-border",
+                  )}
+                  aria-hidden
+                />
+              ) : null}
+              <span
+                className={cn(
+                  "flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular",
+                  isCompleted && "bg-emerald-500 text-white",
+                  i === stepIndex && !isCompleted && "bg-ink text-white",
+                  i > stepIndex && "bg-muted text-muted-foreground",
+                )}
+              >
+                {isCompleted ? <CheckCircle2 className="size-3.5" /> : i + 1}
+              </span>
+              <span
+                className={cn(
+                  i === stepIndex ? "inline" : "hidden sm:inline",
+                  isCompleted
+                    ? "font-medium text-emerald-700"
+                    : i === stepIndex
+                      ? "font-medium text-ink"
+                      : "text-muted-foreground",
+                )}
+              >
+                {s.label}
+              </span>
+            </li>
+          );
+        })}
       </ol>
 
       <div className="grid gap-6 lg:grid-cols-3">

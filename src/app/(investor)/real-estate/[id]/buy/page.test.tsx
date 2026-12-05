@@ -310,3 +310,39 @@ it("does not overwrite an unassigned older request without an explicit decision"
     screen.getByRole("button", { name: "Review saved request" }),
   ).toBeEnabled();
 });
+
+it("marks the Confirmation step green once the order is settled", async () => {
+  saveOrderIntent(7, 1, {
+    key: "c0b1c2d3-e4f5-4678-9012-abcdefabcdef",
+    quantity: 2,
+    submitted: true,
+    orderRef: order.orderRef,
+  });
+  state.liveOrder = order;
+
+  const page = renderPage();
+  expect(await screen.findByText("Order recorded")).toBeInTheDocument();
+
+  const pendingConfirmationLabel = screen.getByText("Confirmation");
+  const pendingConfirmationBadge =
+    pendingConfirmationLabel.previousElementSibling;
+  expect(pendingConfirmationBadge).toHaveClass("bg-ink");
+  expect(pendingConfirmationLabel).toHaveClass("text-ink");
+
+  state.liveOrder = {
+    ...order,
+    statusCode: "CLOSED",
+    paymentProvider: "ONCHAIN",
+  };
+  page.rerender(
+    <TooltipProvider>
+      <BuyPage />
+    </TooltipProvider>,
+  );
+
+  const settledConfirmationLabel = screen.getByText("Confirmation");
+  const settledConfirmationBadge =
+    settledConfirmationLabel.previousElementSibling;
+  expect(settledConfirmationBadge).toHaveClass("bg-emerald-500");
+  expect(settledConfirmationLabel).toHaveClass("text-emerald-700");
+});
