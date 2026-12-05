@@ -99,6 +99,23 @@ const FLOWS: BoundaryFlow[] = [
     takeaway:
       "An order is only marked delivered once the blockchain confirms the Transfer event from address 0x0.",
   },
+  {
+    id: "dvp",
+    code: "05",
+    label: "DvP stablecoin escrow",
+    direction: "to-chain",
+    bridgePayload: "depositWithAuth → settle()",
+    offChainTitle: "EIP-712 quote & gasless EIP-3009 relay",
+    offChainDetail:
+      "Tooken locks shares for 15 minutes, signs an OrderQuote (gross + entry fee), and relays the investor's gasless EURC/USDC authorization.",
+    offChainTag: "Quote signer + Relayer",
+    onChainTitle: "TookenDvPEscrow atomic settlement",
+    onChainDetail:
+      "Escrow holds EURC/USDC, then atomically mints ERC-3643 shares to the buyer, sends gross proceeds to payoutWallet, and routes fees to treasury.",
+    onChainTag: "Base · TookenDvPEscrow",
+    takeaway:
+      "With on-chain payment, share minting and stablecoin distribution execute together in one atomic transaction — or refund 100%.",
+  },
 ];
 
 const FLOW_INTERVAL_MS = 4500;

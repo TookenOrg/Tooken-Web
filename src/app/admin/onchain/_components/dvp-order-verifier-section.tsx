@@ -24,9 +24,17 @@ import {
 
 export function DvpOrderVerifierSection({
   platform,
+  isDirectoryLoading = false,
+  onRequestDirectory,
+  open,
+  onOpenChange,
   disabled = false,
 }: {
   platform: PlatformContracts | undefined;
+  isDirectoryLoading?: boolean;
+  onRequestDirectory: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
 }) {
   const [orderInput, setOrderInput] = useState("");
@@ -36,7 +44,7 @@ export function DvpOrderVerifierSection({
   const recentOrdersQuery = useQuery({
     queryKey: queryKeys.orders,
     queryFn: orderApi.list,
-    enabled: Boolean(platform) && !disabled,
+    enabled: Boolean(open) && Boolean(platform) && !disabled,
     staleTime: 15_000,
     retry: false,
   });
@@ -80,7 +88,10 @@ export function DvpOrderVerifierSection({
       return;
     }
     setFieldError(undefined);
-    if (trimmed === submittedOrderRef) {
+    if (!platform) {
+      onRequestDirectory();
+    }
+    if (trimmed === submittedOrderRef && platform) {
       void orderCheckQuery.refetch();
     } else {
       setSubmittedOrderRef(trimmed);
@@ -97,10 +108,12 @@ export function DvpOrderVerifierSection({
       icon={ReceiptText}
       status={sectionStatus}
       disabled={disabled}
-      isRefreshing={orderCheckQuery.isFetching}
+      isRefreshing={isDirectoryLoading || orderCheckQuery.isFetching}
       onRefresh={
         submittedOrderRef ? () => void orderCheckQuery.refetch() : undefined
       }
+      open={open}
+      onOpenChange={onOpenChange}
     >
       <div className="space-y-4 p-4 sm:p-5">
         <form onSubmit={handleSubmit} noValidate className="space-y-3">

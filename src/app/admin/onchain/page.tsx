@@ -5,7 +5,10 @@ import {
   Activity,
   AlertTriangle,
   Banknote,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Globe,
+  Play,
   RefreshCw,
   Shield,
   Wallet,
@@ -42,24 +45,82 @@ import {
 import { InvestorVerifierSection } from "./_components/investor-verifier-section";
 import { SecurityTokensSection } from "./_components/security-tokens-section";
 
-const SECTION_LINKS = [
-  { href: "#section-network", label: "Network" },
-  { href: "#section-escrow", label: "DvP escrow" },
-  { href: "#section-wallets", label: "Wallets" },
-  { href: "#section-tokens", label: "Security tokens" },
-  { href: "#section-investor", label: "Investor verifier" },
-  { href: "#section-order", label: "Order verifier" },
-  { href: "#section-stablecoins", label: "Stablecoins" },
-] as const;
+type SectionId =
+  | "section-network"
+  | "section-escrow"
+  | "section-wallets"
+  | "section-tokens"
+  | "section-investor"
+  | "section-order"
+  | "section-stablecoins";
+
+type DataSectionKey =
+  | "network"
+  | "escrow"
+  | "wallets"
+  | "tokens"
+  | "stablecoins";
+
+const SECTION_LINKS: readonly {
+  id: SectionId;
+  href: `#${SectionId}`;
+  label: string;
+}[] = [
+  { id: "section-network", href: "#section-network", label: "Network" },
+  { id: "section-escrow", href: "#section-escrow", label: "DvP escrow" },
+  { id: "section-wallets", href: "#section-wallets", label: "Wallets" },
+  {
+    id: "section-tokens",
+    href: "#section-tokens",
+    label: "Security tokens",
+  },
+  {
+    id: "section-investor",
+    href: "#section-investor",
+    label: "Investor verifier",
+  },
+  { id: "section-order", href: "#section-order", label: "Order verifier" },
+  {
+    id: "section-stablecoins",
+    href: "#section-stablecoins",
+    label: "Stablecoins",
+  },
+];
+
+const INITIAL_OPEN_SECTIONS: Record<SectionId, boolean> = {
+  "section-network": false,
+  "section-escrow": false,
+  "section-wallets": false,
+  "section-tokens": false,
+  "section-investor": false,
+  "section-order": false,
+  "section-stablecoins": false,
+};
+
+const INITIAL_LOADED_SECTIONS: Record<DataSectionKey, boolean> = {
+  network: false,
+  escrow: false,
+  wallets: false,
+  tokens: false,
+  stablecoins: false,
+};
 
 export default function OnchainHealthPage() {
+  const [directoryRequested, setDirectoryRequested] = useState(false);
+  const [loadedSections, setLoadedSections] = useState<
+    Record<DataSectionKey, boolean>
+  >(INITIAL_LOADED_SECTIONS);
+  const [openSections, setOpenSections] = useState<Record<SectionId, boolean>>(
+    INITIAL_OPEN_SECTIONS,
+  );
   const [selectedTokenAddress, setSelectedTokenAddress] = useState("");
   const [tokensRefreshNonce, setTokensRefreshNonce] = useState(0);
   const [tokenRows, setTokenRows] = useState<HealthCheckRow[]>([]);
 
-  const contractsQuery = usePlatformContracts();
-  const platform = contractsQuery.data;
-  const isBackendUnavailable = contractsQuery.isError;
+  const contractsQuery = usePlatformContracts({ enabled: directoryRequested });
+  const platform = directoryRequested ? contractsQuery.data : undefined;
+  const isDirectoryLoading = directoryRequested && contractsQuery.isPending;
+  const isBackendUnavailable = directoryRequested && contractsQuery.isError;
   const is503 =
     contractsQuery.error instanceof ApiError &&
     contractsQuery.error.status === 503;
@@ -70,7 +131,8 @@ export default function OnchainHealthPage() {
       if (!platform) return [];
       return fetchNetworkHealth(platform);
     },
-    enabled: Boolean(platform) && !isBackendUnavailable,
+    enabled:
+      loadedSections.network && Boolean(platform) && !isBackendUnavailable,
     staleTime: 15_000,
     retry: false,
   });
@@ -86,7 +148,8 @@ export default function OnchainHealthPage() {
       if (!platform) return [];
       return fetchEscrowHealth(platform);
     },
-    enabled: Boolean(platform) && !isBackendUnavailable,
+    enabled:
+      loadedSections.escrow && Boolean(platform) && !isBackendUnavailable,
     staleTime: 15_000,
     retry: false,
   });
@@ -102,7 +165,8 @@ export default function OnchainHealthPage() {
       if (!platform) return [];
       return fetchWalletsHealth(platform);
     },
-    enabled: Boolean(platform) && !isBackendUnavailable,
+    enabled:
+      loadedSections.wallets && Boolean(platform) && !isBackendUnavailable,
     staleTime: 15_000,
     retry: false,
   });
@@ -113,10 +177,57 @@ export default function OnchainHealthPage() {
       if (!platform) return [];
       return fetchStablecoinsHealth(platform);
     },
-    enabled: Boolean(platform) && !isBackendUnavailable,
+    enabled:
+      loadedSections.stablecoins && Boolean(platform) && !isBackendUnavailable,
     staleTime: 15_000,
     retry: false,
   });
+
+  const allDataSectionsLoaded =
+    loadedSections.network &&
+    loadedSections.escrow &&
+    loadedSections.wallets &&
+    loadedSections.tokens &&
+    loadedSections.stablecoins;
+
+  const setSectionOpen = useCallback((id: SectionId, nextOpen: boolean) => {
+    setOpenSections((prev) => ({ ...prev, [id]: nextOpen }));
+  }, []);
+
+  const handleRequestDirectory = useCallback(() => {
+    setDirectoryRequested(true);
+  }, []);
+
+  const handleLoadSection = useCallback(
+    (key: DataSectionKey, sectionId: SectionId) => {
+      setDirectoryRequested(true);
+      setLoadedSections((prev) => ({ ...prev, [key]: true }));
+      setOpenSections((prev) => ({ ...prev, [sectionId]: true }));
+    },
+    [],
+  );
+
+  const handleLoadAll = () => {
+    const wasAlreadyRequested = directoryRequested;
+    setDirectoryRequested(true);
+    setLoadedSections({
+      network: true,
+      escrow: true,
+      wallets: true,
+      tokens: true,
+      stablecoins: true,
+    });
+    if (wasAlreadyRequested) {
+      void contractsQuery.refetch();
+      if (platform) {
+        if (loadedSections.network) void networkQuery.refetch();
+        if (loadedSections.escrow) void escrowQuery.refetch();
+        if (loadedSections.wallets) void walletsQuery.refetch();
+        if (loadedSections.stablecoins) void stablecoinsQuery.refetch();
+        if (loadedSections.tokens) setTokensRefreshNonce((n) => n + 1);
+      }
+    }
+  };
 
   const handleRefreshAll = () => {
     void contractsQuery.refetch();
@@ -131,11 +242,27 @@ export default function OnchainHealthPage() {
 
   const handleInspectInvestorForToken = useCallback((tokenAddress: string) => {
     setSelectedTokenAddress(tokenAddress);
+    setOpenSections((prev) => ({ ...prev, "section-investor": true }));
     const el = document.getElementById("section-investor");
     if (el && typeof el.scrollIntoView === "function") {
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, []);
+
+  const allSectionsOpen = SECTION_LINKS.every((link) => openSections[link.id]);
+
+  const handleToggleAllSections = () => {
+    const nextValue = !allSectionsOpen;
+    setOpenSections({
+      "section-network": nextValue,
+      "section-escrow": nextValue,
+      "section-wallets": nextValue,
+      "section-tokens": nextValue,
+      "section-investor": nextValue,
+      "section-order": nextValue,
+      "section-stablecoins": nextValue,
+    });
+  };
 
   const isAnyRefreshing =
     contractsQuery.isFetching ||
@@ -144,10 +271,13 @@ export default function OnchainHealthPage() {
     walletsQuery.isFetching ||
     stablecoinsQuery.isFetching;
 
-  const networkRows = networkQuery.data ?? [];
-  const escrowRows = escrowQuery.data ?? [];
-  const walletRows = walletsQuery.data ?? [];
-  const stablecoinRows = stablecoinsQuery.data ?? [];
+  const networkRows = loadedSections.network ? (networkQuery.data ?? []) : [];
+  const escrowRows = loadedSections.escrow ? (escrowQuery.data ?? []) : [];
+  const walletRows = loadedSections.wallets ? (walletsQuery.data ?? []) : [];
+  const stablecoinRows = loadedSections.stablecoins
+    ? (stablecoinsQuery.data ?? [])
+    : [];
+  const activeTokenRows = loadedSections.tokens ? tokenRows : [];
 
   const networkChainErrorRow = networkRows.find(
     (r) => r.id === "network-chain-id" && r.status === "error",
@@ -157,7 +287,7 @@ export default function OnchainHealthPage() {
     ...networkRows,
     ...escrowRows,
     ...walletRows,
-    ...tokenRows,
+    ...activeTokenRows,
     ...stablecoinRows,
   ];
   const counts = summarizeStatusCounts(aggregatedRows);
@@ -182,24 +312,73 @@ export default function OnchainHealthPage() {
           { label: "On-chain health" },
         ]}
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleRefreshAll}
-            disabled={isAnyRefreshing}
-            className="gap-1.5"
-          >
-            <RefreshCw
-              className={cn("size-3.5", isAnyRefreshing && "animate-spin")}
-              aria-hidden
-            />
-            <span>Refresh all</span>
-          </Button>
+          allDataSectionsLoaded ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleRefreshAll}
+              disabled={isAnyRefreshing}
+              className="gap-1.5"
+            >
+              <RefreshCw
+                className={cn("size-3.5", isAnyRefreshing && "animate-spin")}
+                aria-hidden
+              />
+              <span>Refresh all</span>
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleLoadAll}
+              disabled={isAnyRefreshing}
+              className="gap-1.5"
+            >
+              {isAnyRefreshing ? (
+                <RefreshCw className="size-3.5 animate-spin" aria-hidden />
+              ) : (
+                <Play className="size-3.5" aria-hidden />
+              )}
+              <span>Load on-chain data</span>
+            </Button>
+          )
         }
       />
 
       <div className="space-y-6">
+        {!directoryRequested ? (
+          <Panel>
+            <PanelBody className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="flex items-start gap-3">
+                <Activity
+                  className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium text-ink">
+                    On-chain checks are loaded on demand
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    No blockchain RPC requests are sent when opening this page.
+                    Use{" "}
+                    <span className="font-medium text-ink">
+                      Load on-chain data
+                    </span>{" "}
+                    above — or{" "}
+                    <span className="font-medium text-ink">Load</span> on an
+                    individual section — to query live contract states and
+                    balances.
+                  </p>
+                </div>
+              </div>
+              <StatusBadge tone="neutral" className="w-fit shrink-0">
+                Idle · 0 RPC calls
+              </StatusBadge>
+            </PanelBody>
+          </Panel>
+        ) : null}
+
         {isBackendUnavailable ? (
           <Alert
             variant="destructive"
@@ -252,7 +431,7 @@ export default function OnchainHealthPage() {
           </Alert>
         ) : null}
 
-        {contractsQuery.isPending ? (
+        {isDirectoryLoading ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {["net", "sum", "esc", "ops"].map((key) => (
               <Panel key={key}>
@@ -294,7 +473,11 @@ export default function OnchainHealthPage() {
                   <Activity className="size-3.5 shrink-0" aria-hidden />
                 </div>
                 <div className="flex items-center gap-2">
-                  <HealthStatusBadge status={counts.overall} />
+                  {aggregatedRows.length > 0 ? (
+                    <HealthStatusBadge status={counts.overall} />
+                  ) : (
+                    <StatusBadge tone="neutral">Not loaded</StatusBadge>
+                  )}
                   <span className="text-xs text-muted-foreground">
                     {aggregatedRows.length} checks evaluated
                   </span>
@@ -366,20 +549,43 @@ export default function OnchainHealthPage() {
           </div>
         ) : null}
 
-        <nav
-          aria-label="On-chain health sections"
-          className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-1"
-        >
-          {SECTION_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="shrink-0 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-ink/30 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {link.label}
-            </a>
-          ))}
-        </nav>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <nav
+            aria-label="On-chain health sections"
+            className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-1 sm:pb-0"
+          >
+            {SECTION_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={() => setSectionOpen(link.id, true)}
+                className="shrink-0 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-ink/30 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={handleToggleAllSections}
+            className="h-8 w-fit shrink-0 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-ink"
+          >
+            {allSectionsOpen ? (
+              <>
+                <ChevronsDownUp className="size-3.5" aria-hidden />
+                <span>Collapse all sections</span>
+              </>
+            ) : (
+              <>
+                <ChevronsUpDown className="size-3.5" aria-hidden />
+                <span>Expand all sections</span>
+              </>
+            )}
+          </Button>
+        </div>
 
         {/* 1. Network */}
         <CollapsibleHealthSection
@@ -393,10 +599,18 @@ export default function OnchainHealthPage() {
               : undefined
           }
           disabled={isBackendUnavailable}
-          isLoading={Boolean(platform) && networkQuery.isPending}
-          isRefreshing={networkQuery.isFetching}
+          isLoaded={loadedSections.network}
+          isLoading={
+            loadedSections.network &&
+            (isDirectoryLoading ||
+              (Boolean(platform) && networkQuery.isPending))
+          }
+          isRefreshing={isDirectoryLoading || networkQuery.isFetching}
           error={networkQuery.error}
+          onLoad={() => handleLoadSection("network", "section-network")}
           onRefresh={() => void networkQuery.refetch()}
+          open={openSections["section-network"]}
+          onOpenChange={(open) => setSectionOpen("section-network", open)}
         >
           <HealthCheckTable
             rows={networkRows}
@@ -417,10 +631,17 @@ export default function OnchainHealthPage() {
               : undefined
           }
           disabled={isBackendUnavailable}
-          isLoading={Boolean(platform) && escrowQuery.isPending}
-          isRefreshing={escrowQuery.isFetching}
+          isLoaded={loadedSections.escrow}
+          isLoading={
+            loadedSections.escrow &&
+            (isDirectoryLoading || (Boolean(platform) && escrowQuery.isPending))
+          }
+          isRefreshing={isDirectoryLoading || escrowQuery.isFetching}
           error={escrowQuery.error}
+          onLoad={() => handleLoadSection("escrow", "section-escrow")}
           onRefresh={() => void escrowQuery.refetch()}
+          open={openSections["section-escrow"]}
+          onOpenChange={(open) => setSectionOpen("section-escrow", open)}
         >
           <HealthCheckTable
             rows={escrowRows}
@@ -467,10 +688,18 @@ export default function OnchainHealthPage() {
               : undefined
           }
           disabled={isBackendUnavailable}
-          isLoading={Boolean(platform) && walletsQuery.isPending}
-          isRefreshing={walletsQuery.isFetching}
+          isLoaded={loadedSections.wallets}
+          isLoading={
+            loadedSections.wallets &&
+            (isDirectoryLoading ||
+              (Boolean(platform) && walletsQuery.isPending))
+          }
+          isRefreshing={isDirectoryLoading || walletsQuery.isFetching}
           error={walletsQuery.error}
+          onLoad={() => handleLoadSection("wallets", "section-wallets")}
           onRefresh={() => void walletsQuery.refetch()}
+          open={openSections["section-wallets"]}
+          onOpenChange={(open) => setSectionOpen("section-wallets", open)}
         >
           <HealthCheckTable
             rows={walletRows}
@@ -482,6 +711,11 @@ export default function OnchainHealthPage() {
         {/* 4. Security tokens */}
         <SecurityTokensSection
           platform={platform}
+          isLoaded={loadedSections.tokens}
+          isDirectoryLoading={isDirectoryLoading}
+          onLoad={() => handleLoadSection("tokens", "section-tokens")}
+          open={openSections["section-tokens"]}
+          onOpenChange={(open) => setSectionOpen("section-tokens", open)}
           disabled={isBackendUnavailable}
           refreshNonce={tokensRefreshNonce}
           onInspectInvestorForToken={handleInspectInvestorForToken}
@@ -491,6 +725,10 @@ export default function OnchainHealthPage() {
         {/* 5. Investor verifier */}
         <InvestorVerifierSection
           platform={platform}
+          isDirectoryLoading={isDirectoryLoading}
+          onRequestDirectory={handleRequestDirectory}
+          open={openSections["section-investor"]}
+          onOpenChange={(open) => setSectionOpen("section-investor", open)}
           disabled={isBackendUnavailable}
           selectedTokenAddress={selectedTokenAddress}
           onSelectedTokenChange={setSelectedTokenAddress}
@@ -499,6 +737,10 @@ export default function OnchainHealthPage() {
         {/* 6. DvP order verifier */}
         <DvpOrderVerifierSection
           platform={platform}
+          isDirectoryLoading={isDirectoryLoading}
+          onRequestDirectory={handleRequestDirectory}
+          open={openSections["section-order"]}
+          onOpenChange={(open) => setSectionOpen("section-order", open)}
           disabled={isBackendUnavailable}
         />
 
@@ -514,10 +756,18 @@ export default function OnchainHealthPage() {
               : undefined
           }
           disabled={isBackendUnavailable}
-          isLoading={Boolean(platform) && stablecoinsQuery.isPending}
-          isRefreshing={stablecoinsQuery.isFetching}
+          isLoaded={loadedSections.stablecoins}
+          isLoading={
+            loadedSections.stablecoins &&
+            (isDirectoryLoading ||
+              (Boolean(platform) && stablecoinsQuery.isPending))
+          }
+          isRefreshing={isDirectoryLoading || stablecoinsQuery.isFetching}
           error={stablecoinsQuery.error}
+          onLoad={() => handleLoadSection("stablecoins", "section-stablecoins")}
           onRefresh={() => void stablecoinsQuery.refetch()}
+          open={openSections["section-stablecoins"]}
+          onOpenChange={(open) => setSectionOpen("section-stablecoins", open)}
         >
           <HealthCheckTable
             rows={stablecoinRows}

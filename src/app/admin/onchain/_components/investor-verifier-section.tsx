@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Search, UserCheck } from "lucide-react";
+import { Play, RefreshCw, Search, UserCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { FormField } from "@/components/app/form-field";
 import { HashValue } from "@/components/app/hash-value";
@@ -34,11 +34,19 @@ import {
 
 export function InvestorVerifierSection({
   platform,
+  isDirectoryLoading = false,
+  onRequestDirectory,
+  open,
+  onOpenChange,
   disabled = false,
   selectedTokenAddress,
   onSelectedTokenChange,
 }: {
   platform: PlatformContracts | undefined;
+  isDirectoryLoading?: boolean;
+  onRequestDirectory: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
   selectedTokenAddress: string;
   onSelectedTokenChange: (address: string) => void;
@@ -66,7 +74,11 @@ export function InvestorVerifierSection({
   const myWalletQuery = useQuery({
     queryKey: queryKeys.myWallet,
     queryFn: usersApi.myWallet,
-    enabled: Boolean(session?.isAuthenticated) && !disabled,
+    enabled:
+      Boolean(open) &&
+      Boolean(platform) &&
+      Boolean(session?.isAuthenticated) &&
+      !disabled,
     staleTime: 15_000,
     retry: false,
   });
@@ -193,8 +205,34 @@ export function InvestorVerifierSection({
       disabled={disabled}
       isRefreshing={investorQuery.isFetching || myKycOnChainQuery.isFetching}
       onRefresh={submittedWallet ? handleRefresh : undefined}
+      open={open}
+      onOpenChange={onOpenChange}
     >
       <div className="space-y-4 p-4 sm:p-5">
+        {!platform ? (
+          <div className="flex flex-col items-start justify-between gap-3 rounded-md border border-border bg-muted/20 p-3.5 sm:flex-row sm:items-center">
+            <p className="text-xs text-muted-foreground">
+              Load the platform contract directory first to fetch deployed
+              security tokens.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isDirectoryLoading}
+              onClick={onRequestDirectory}
+              className="h-8 shrink-0 gap-1.5 text-xs"
+            >
+              {isDirectoryLoading ? (
+                <RefreshCw className="size-3.5 animate-spin" aria-hidden />
+              ) : (
+                <Play className="size-3.5" aria-hidden />
+              )}
+              <span>Load token directory</span>
+            </Button>
+          </div>
+        ) : null}
+
         <form onSubmit={handleSubmit} noValidate className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto] sm:items-end">
             <FormField

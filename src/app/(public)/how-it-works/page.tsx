@@ -6,12 +6,13 @@ import { Erc3643CircuitDiagram } from "./_components/erc3643-circuit-diagram";
 import { HeroBridgeDiagram } from "./_components/hero-bridge-diagram";
 import { LifecycleStoryboard } from "./_components/lifecycle-storyboard";
 import { OnchainBoundaryDiagram } from "./_components/onchain-boundary-diagram";
+import { OnchainPaymentDiagram } from "./_components/onchain-payment-diagram";
 import { WhyTookenComparison } from "./_components/why-tooken-comparison";
 
 export const metadata: Metadata = {
   title: "How Tooken Works",
   description:
-    "Understand Tooken in minutes through interactive animated diagrams: why regulated RWA tokenization matters, what lives on-chain vs off-chain, how ERC-3643 works, and how tokenization, emission, and minting operate.",
+    "Understand Tooken in minutes through interactive animated diagrams: why regulated RWA tokenization matters, what lives on-chain vs off-chain, how ERC-3643 works, how tokenization and minting operate, and how atomic on-chain DvP stablecoin payments settle.",
 };
 
 const VALUE_PILLARS = [
@@ -29,9 +30,9 @@ const VALUE_PILLARS = [
   },
   {
     number: "03",
-    title: "Zero blockchain friction for users",
+    title: "Fiat simplicity or atomic on-chain DvP",
     description:
-      "Issuers configure properties, review KYC, and confirm bank wires from a clean back office. Investors subscribe in fiat currency while Tooken's Go backend orchestrates wallet creation, claim signing, contract deployment, and share delivery.",
+      "Investors can subscribe via traditional bank rails or pay on-chain in EURC/USDC using gasless EIP-3009 signatures. Tooken's Go backend and TookenDvPEscrow contract orchestrate claim signing, atomic share minting, and split settlement.",
   },
 ] as const;
 
@@ -40,6 +41,7 @@ const JUMP_LINKS = [
   { code: "02", label: "Off-chain vs On-chain", href: "#onchain-boundary" },
   { code: "03", label: "Inside ERC-3643", href: "#erc-3643" },
   { code: "04", label: "Tokenization, emission & mint", href: "#lifecycle" },
+  { code: "05", label: "On-chain DvP payment", href: "#onchain-payment" },
 ] as const;
 
 export default function HowItWorksPage() {
@@ -58,16 +60,16 @@ export default function HowItWorksPage() {
             </h1>
             <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
               Tooken turns real-estate offerings into permissioned digital
-              shares. Private KYC and fiat payments stay off-chain; investor
-              eligibility, holding caps, and share balances are enforced
-              on-chain by ERC-3643 smart contracts.
+              shares. Private identity documents stay off-chain; investor
+              eligibility, holding caps, share balances, and atomic EURC/USDC
+              Delivery-versus-Payment settlement are enforced on-chain.
             </p>
           </div>
 
           {/* Section jump bar */}
           <nav
             aria-label="Guide sections"
-            className="mt-10 grid grid-cols-1 divide-y divide-border border border-border bg-white sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4"
+            className="mt-10 grid grid-cols-1 divide-y divide-border border border-border bg-white sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-5"
           >
             {JUMP_LINKS.map((item) => (
               <a
@@ -239,6 +241,40 @@ export default function HowItWorksPage() {
         </div>
       </section>
 
+      {/* 05 — On-Chain DvP Payment & Worked Example */}
+      <section
+        id="onchain-payment"
+        className="scroll-mt-24 border-b border-border bg-background"
+      >
+        <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:py-24">
+          <div className="grid gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:items-end lg:gap-16">
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                05 — On-chain payment &amp; atomic settlement
+              </p>
+              <h2 className="mt-3 font-editorial text-4xl leading-[1.08] font-normal tracking-tight text-ink sm:text-5xl">
+                Delivery-versus-Payment in EURC &amp; USDC.
+              </h2>
+            </div>
+            <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
+              Verified self-custody investors can pay directly on Base using{" "}
+              <strong className="font-medium text-ink">
+                gasless EIP-3009 authorizations
+              </strong>{" "}
+              or standard ERC-20 deposits.{" "}
+              <strong className="font-medium text-ink">TookenDvPEscrow</strong>{" "}
+              locks the stablecoins and settles shares, issuer gross proceeds,
+              and platform fees in a single atomic transaction — with full
+              refund and a 72-hour self-reclaim safety net.
+            </p>
+          </div>
+
+          <div className="mt-10">
+            <OnchainPaymentDiagram />
+          </div>
+        </div>
+      </section>
+
       {/* Legal / MVP clarity note + Next-step CTAs */}
       <section className="border-b border-border bg-ink text-white">
         <div className="mx-auto grid max-w-7xl gap-8 px-5 py-12 sm:px-8 lg:grid-cols-2 lg:gap-16">
@@ -260,9 +296,9 @@ export default function HowItWorksPage() {
             <p>
               In this independent technical MVP, the Go API, PostgreSQL order
               lifecycle, OnchainID claim synchronization, TREXFactory
-              deployment, and ERC-3643 minting run end to end on a test EVM
-              network — while all listed properties and bank settlements remain
-              strictly illustrative.
+              deployment, ERC-3643 minting, and TookenDvPEscrow stablecoin
+              settlement run end to end on a test EVM network — while all listed
+              properties and settlements remain strictly illustrative.
             </p>
           </div>
         </div>

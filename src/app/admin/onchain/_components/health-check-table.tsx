@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, type LucideIcon, RefreshCw } from "lucide-react";
+import { ChevronDown, type LucideIcon, Play, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { HashValue } from "@/components/app/hash-value";
 import { Panel } from "@/components/app/panel";
@@ -55,11 +55,15 @@ export function CollapsibleHealthSection({
   icon: Icon,
   status,
   disabled = false,
+  isLoaded = true,
   isLoading = false,
   isRefreshing = false,
   error = null,
+  onLoad,
   onRefresh,
-  defaultOpen = true,
+  open: controlledOpen,
+  onOpenChange,
+  defaultOpen = false,
   headerBadge,
   children,
 }: {
@@ -69,25 +73,41 @@ export function CollapsibleHealthSection({
   icon?: LucideIcon;
   status?: HealthStatus;
   disabled?: boolean;
+  isLoaded?: boolean;
   isLoading?: boolean;
   isRefreshing?: boolean;
   error?: unknown;
+  onLoad?: () => void;
   onRefresh?: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   defaultOpen?: boolean;
   headerBadge?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) {
+      setUncontrolledOpen(next);
+    }
+    onOpenChange?.(next);
+  };
   const contentId = `${id}-content`;
 
   return (
     <Panel id={id} className="overflow-hidden scroll-mt-20">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-4 sm:px-5">
+      <div
+        className={cn(
+          "flex flex-wrap items-center justify-between gap-3 bg-card px-4 py-4 sm:px-5",
+          open && "border-b border-border",
+        )}
+      >
         <button
           type="button"
           aria-expanded={open}
           aria-controls={contentId}
-          onClick={() => setOpen((prev) => !prev)}
+          onClick={() => setOpen(!open)}
           className="group flex min-w-0 flex-1 items-start gap-2.5 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronDown
@@ -119,10 +139,30 @@ export function CollapsibleHealthSection({
         <div className="flex shrink-0 items-center gap-2 pl-6 sm:pl-0">
           {disabled ? (
             <StatusBadge tone="neutral">Unavailable</StatusBadge>
+          ) : !isLoaded ? (
+            <StatusBadge tone="neutral">Not loaded</StatusBadge>
           ) : status ? (
             <HealthStatusBadge status={status} />
           ) : null}
-          {onRefresh ? (
+
+          {!isLoaded && onLoad ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={disabled || isLoading || isRefreshing}
+              onClick={onLoad}
+              aria-label={`Load ${title}`}
+              className="h-8 gap-1.5 px-2.5 text-xs"
+            >
+              {isLoading || isRefreshing ? (
+                <RefreshCw className="size-3.5 animate-spin" aria-hidden />
+              ) : (
+                <Play className="size-3.5" aria-hidden />
+              )}
+              <span>Load</span>
+            </Button>
+          ) : onRefresh ? (
             <Button
               type="button"
               variant="outline"
@@ -147,13 +187,31 @@ export function CollapsibleHealthSection({
           <div className="px-4 py-6 text-xs text-muted-foreground sm:px-5">
             Section disabled until the backend contract directory responds.
           </div>
+        ) : !isLoaded && !isLoading ? (
+          <div className="flex flex-col items-start justify-between gap-3 px-4 py-5 sm:flex-row sm:items-center sm:px-5">
+            <p className="text-xs text-muted-foreground">
+              On-chain data has not been loaded for this section yet.
+            </p>
+            {onLoad ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onLoad}
+                className="h-8 gap-1.5 text-xs"
+              >
+                <Play className="size-3.5" aria-hidden />
+                <span>Load section data</span>
+              </Button>
+            ) : null}
+          </div>
         ) : isLoading ? (
           <TableSkeleton rows={4} cols={4} />
         ) : error ? (
           <ErrorState
             error={error}
             title={`Unable to read ${title.toLowerCase()}`}
-            onRetry={onRefresh}
+            onRetry={onRefresh ?? onLoad}
             className="py-8"
           />
         ) : (

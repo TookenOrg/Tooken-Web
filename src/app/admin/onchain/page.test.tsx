@@ -43,6 +43,7 @@ const DEFAULT_PLATFORM: PlatformContracts = {
 };
 
 const state = vi.hoisted(() => ({
+  contractsEnabledCalls: [] as boolean[],
   contractsData: undefined as PlatformContracts | undefined,
   contractsPending: false,
   contractsError: null as Error | null,
@@ -67,14 +68,18 @@ vi.mock("@/lib/api/hooks", async () => {
     await vi.importActual<typeof import("@/lib/api/hooks")>("@/lib/api/hooks");
   return {
     ...actual,
-    usePlatformContracts: () => ({
-      data: state.contractsData,
-      isPending: state.contractsPending,
-      isFetching: state.contractsPending,
-      isError: Boolean(state.contractsError),
-      error: state.contractsError,
-      refetch: state.contractsRefetch,
-    }),
+    usePlatformContracts: (options?: { enabled?: boolean }) => {
+      const enabled = options?.enabled ?? true;
+      state.contractsEnabledCalls.push(enabled);
+      return {
+        data: enabled ? state.contractsData : undefined,
+        isPending: enabled ? state.contractsPending : true,
+        isFetching: enabled ? state.contractsPending : false,
+        isError: enabled ? Boolean(state.contractsError) : false,
+        error: enabled ? state.contractsError : null,
+        refetch: state.contractsRefetch,
+      };
+    },
   };
 });
 
@@ -129,6 +134,7 @@ function renderOnchainPage() {
 }
 
 beforeEach(() => {
+  state.contractsEnabledCalls = [];
   state.contractsData = DEFAULT_PLATFORM;
   state.contractsPending = false;
   state.contractsError = null;
@@ -306,12 +312,63 @@ describe("on-chain health admin page", () => {
     ).toBe(false);
   });
 
-  it("displays a network error banner and disables sections when GET /trex/platform/contracts returns 503", async () => {
+  it("does not query blockchain or contract directory on mount and keeps all sections closed by default", async () => {
+    const user = userEvent.setup();
+    renderOnchainPage();
+
+    // Directory hook is disabled on initial render and zero RPC/API readers run
+    expect(state.contractsEnabledCalls.at(-1)).toBe(false);
+    expect(state.fetchNetworkHealth).not.toHaveBeenCalled();
+    expect(state.fetchEscrowHealth).not.toHaveBeenCalled();
+    expect(state.fetchWalletsHealth).not.toHaveBeenCalled();
+    expect(state.fetchTokenHealth).not.toHaveBeenCalled();
+    expect(state.fetchStablecoinsHealth).not.toHaveBeenCalled();
+    expect(state.realEstateList).not.toHaveBeenCalled();
+    expect(state.orderList).not.toHaveBeenCalled();
+    expect(state.myWallet).not.toHaveBeenCalled();
+
+    expect(
+      screen.getByText("On-chain checks are loaded on demand"),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Load on-chain data" }),
+    ).toBeVisible();
+
+    // Every section accordion starts closed by default
+    for (const sectionId of [
+      "section-network",
+      "section-escrow",
+      "section-wallets",
+      "section-tokens",
+      "section-investor",
+      "section-order",
+      "section-stablecoins",
+    ]) {
+      const sectionEl = document.getElementById(sectionId);
+      expect(sectionEl).not.toBeNull();
+      const toggle = within(sectionEl as HTMLElement).getAllByRole("button")[0];
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+    }
+
+    // Loading a single section via its Load button fetches only that section and opens it
+    await user.click(screen.getByRole("button", { name: "Load Network" }));
+    expect(state.contractsEnabledCalls.at(-1)).toBe(true);
+    expect(await screen.findByText("RPC chain ID")).toBeVisible();
+    expect(state.fetchNetworkHealth).toHaveBeenCalledOnce();
+    expect(state.fetchEscrowHealth).not.toHaveBeenCalled();
+    expect(state.fetchTokenHealth).not.toHaveBeenCalled();
+  });
+
+  it("displays a network error banner and disables sections when GET /trex/platform/contracts returns 503 after clicking Load", async () => {
     state.contractsData = undefined;
     state.contractsError = new ApiError(503, "Ethereum client unavailable");
     const user = userEvent.setup();
 
     renderOnchainPage();
+
+    await user.click(
+      screen.getByRole("button", { name: "Load on-chain data" }),
+    );
 
     expect(
       screen.getByText("Platform blockchain connection unavailable (HTTP 503)"),
@@ -339,7 +396,11 @@ describe("on-chain health admin page", () => {
       },
     ] satisfies HealthCheckRow[]);
 
+    const user = userEvent.setup();
     renderOnchainPage();
+    await user.click(
+      screen.getByRole("button", { name: "Load on-chain data" }),
+    );
 
     expect(await screen.findByText("Network mismatch detected")).toBeVisible();
     expect(
@@ -367,7 +428,20 @@ describe("on-chain health admin page", () => {
       },
     ] satisfies HealthCheckRow[]);
 
+    const user = userEvent.setup();
     renderOnchainPage();
+    await user.click(
+      screen.getByRole("button", { name: "Load on-chain data" }),
+    );
+
+    const escrowSection = document.getElementById(
+      "section-escrow",
+    ) as HTMLElement;
+    await user.click(
+      within(escrowSection).getByRole("button", {
+        name: /^DvP escrow/i,
+      }),
+    );
 
     expect(
       await screen.findByText(
@@ -376,7 +450,7 @@ describe("on-chain health admin page", () => {
     ).toBeVisible();
   });
 
-  it("displays escrow treasury, TKN5 agent status, BaseScan links, investor verification, and DvP order consistency", async () => {
+  it("loads data on button click, keeps sections and single token TKN5 closed until clicked, and verifies investors and DvP orders", async () => {
     state.orderGet.mockResolvedValue({
       orderRef: "ORD-2026-042",
       statusCode: "PAYMENT_CONFIRMED",
@@ -385,9 +459,35 @@ describe("on-chain health admin page", () => {
     const user = userEvent.setup();
     renderOnchainPage();
 
+    await user.click(
+      screen.getByRole("button", { name: "Load on-chain data" }),
+    );
+    expect(screen.getByRole("button", { name: "Refresh all" })).toBeVisible();
+
+    // Sections stay closed after global load; expand all sections to inspect
+    await user.click(
+      screen.getByRole("button", { name: "Expand all sections" }),
+    );
+
     expect(await screen.findByText("feeTreasury()")).toBeVisible();
-    expect(await screen.findByText("isAgent(escrow)")).toBeVisible();
     expect(screen.getByText("0.25 ETH")).toBeVisible();
+
+    // Even with a single token (TKN5), the token row in Security tokens starts closed by default
+    const tokensSection = document.getElementById(
+      "section-tokens",
+    ) as HTMLElement;
+    const tkn5Button = await within(tokensSection).findByRole("button", {
+      name: /TKN5/i,
+    });
+    expect(tkn5Button).toHaveAttribute("aria-expanded", "false");
+    expect(within(tokensSection).queryByText("isAgent(escrow)")).toBeNull();
+
+    // Clicking TKN5 unfolds its detail check table
+    await user.click(tkn5Button);
+    expect(tkn5Button).toHaveAttribute("aria-expanded", "true");
+    expect(
+      await within(tokensSection).findByText("isAgent(escrow)"),
+    ).toBeVisible();
 
     const treasuryLinks = screen
       .getAllByRole("link")
@@ -491,6 +591,11 @@ describe("on-chain health admin page", () => {
 
     const user = userEvent.setup();
     renderOnchainPage();
+
+    // Load security tokens section directly via its Load button
+    await user.click(
+      screen.getByRole("button", { name: "Load Security tokens" }),
+    );
 
     const tokensSection = document.getElementById("section-tokens");
     expect(tokensSection).not.toBeNull();

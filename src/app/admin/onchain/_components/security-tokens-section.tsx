@@ -100,12 +100,22 @@ async function resolveAssetForToken(
 
 export function SecurityTokensSection({
   platform,
+  isLoaded,
+  isDirectoryLoading = false,
+  onLoad,
+  open,
+  onOpenChange,
   disabled = false,
   refreshNonce,
   onInspectInvestorForToken,
   onRowsChange,
 }: {
   platform: PlatformContracts | undefined;
+  isLoaded: boolean;
+  isDirectoryLoading?: boolean;
+  onLoad: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
   refreshNonce: number;
   onInspectInvestorForToken: (tokenAddress: string) => void;
@@ -121,7 +131,7 @@ export function SecurityTokensSection({
   const catalogQuery = useQuery({
     queryKey: [...queryKeys.realEstates, session?.role ?? "staff"],
     queryFn: realEstateApi.list,
-    enabled: Boolean(platform) && !disabled,
+    enabled: isLoaded && Boolean(platform) && !disabled,
     staleTime: 15_000,
     retry: false,
   });
@@ -148,15 +158,16 @@ export function SecurityTokensSection({
         return fetchTokenHealth({ platform, token, linkedAsset });
       });
     },
-    enabled: Boolean(platform) && !disabled && !catalogQuery.isPending,
+    enabled:
+      isLoaded && Boolean(platform) && !disabled && !catalogQuery.isPending,
     staleTime: 15_000,
     retry: false,
   });
 
   useEffect(() => {
-    if (!tokensQuery.data) return;
+    if (!isLoaded || !tokensQuery.data) return;
     onRowsChange?.(tokensQuery.data.flatMap((r) => r.rows));
-  }, [tokensQuery.data, onRowsChange]);
+  }, [isLoaded, tokensQuery.data, onRowsChange]);
 
   const enrichedItems = useMemo<EnrichedTokenItem[]>(() => {
     const raw = tokensQuery.data ?? [];
@@ -217,12 +228,8 @@ export function SecurityTokensSection({
     });
   }, [enrichedItems, filterMode, searchQuery]);
 
-  const isTokenExpanded = (addressKey: string): boolean => {
-    if (addressKey in manualExpanded) {
-      return manualExpanded[addressKey];
-    }
-    return totalTokenCount === 1;
-  };
+  const isTokenExpanded = (addressKey: string): boolean =>
+    Boolean(manualExpanded[addressKey]);
 
   const toggleTokenExpanded = (addressKey: string) => {
     const current = isTokenExpanded(addressKey);
@@ -247,9 +254,11 @@ export function SecurityTokensSection({
     });
   };
 
-  const allRows = tokensQuery.data?.flatMap((item) => item.rows) ?? [];
+  const allRows = isLoaded
+    ? (tokensQuery.data?.flatMap((item) => item.rows) ?? [])
+    : [];
   const sectionStatus =
-    platform && platform.tokens.length === 0
+    isLoaded && platform && platform.tokens.length === 0
       ? "info"
       : allRows.length > 0
         ? summarizeSectionStatus(allRows)
@@ -266,13 +275,29 @@ export function SecurityTokensSection({
       description="Per-compartment ERC-3643 (T-REX) token roles, compliance registries, shared identity storage, and fundraising payout wallets."
       icon={Coins}
       status={sectionStatus}
-      disabled={disabled}
-      isLoading={
-        Boolean(platform) && (catalogQuery.isPending || tokensQuery.isPending)
+      headerBadge={
+        platform ? (
+          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
+            {platform.tokens.length}
+          </span>
+        ) : null
       }
-      isRefreshing={catalogQuery.isFetching || tokensQuery.isFetching}
+      disabled={disabled}
+      isLoaded={isLoaded}
+      isLoading={
+        isLoaded &&
+        (isDirectoryLoading ||
+          (Boolean(platform) &&
+            (catalogQuery.isPending || tokensQuery.isPending)))
+      }
+      isRefreshing={
+        isDirectoryLoading || catalogQuery.isFetching || tokensQuery.isFetching
+      }
       error={tokensQuery.error}
+      onLoad={onLoad}
       onRefresh={handleRefresh}
+      open={open}
+      onOpenChange={onOpenChange}
     >
       {!platform || platform.tokens.length === 0 ? (
         <EmptyState
