@@ -4,6 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api/client";
 import type { User, UserWalletStatus } from "@/lib/api/types";
 import {
+  classifyWalletLinkError,
   deriveInvestorWalletState,
   InvestorWalletPanel,
 } from "./investor-wallet-panel";
@@ -23,6 +24,8 @@ const state = vi.hoisted(() => ({
     | `0x${string}`
     | undefined,
   isConnected: true,
+  isMobileWithoutInjected: false,
+  metaMaskDeepLink: null as string | null,
 }));
 
 vi.mock("sonner", () => ({
@@ -47,21 +50,28 @@ vi.mock("@/lib/api/hooks", () => ({
   }),
 }));
 
-vi.mock("@/lib/web3/browser-wallet", () => ({
-  useBrowserWallet: () => ({
-    address: state.browserAddress,
-    chainId: 84532,
-    connectorName: "MetaMask",
-    isConnected: state.isConnected,
-    isConnecting: false,
-    connectors: [{ uid: "mm", name: "MetaMask" }],
-    connectConnector: state.connectConnector,
-    disconnectWallet: state.disconnectWallet,
-    ensureChain: vi.fn(),
-    signPersonalChallenge: state.signPersonalChallenge,
-    signEip3009Authorization: vi.fn(),
-  }),
-}));
+vi.mock("@/lib/web3/browser-wallet", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/web3/browser-wallet")>();
+  return {
+    ...actual,
+    useBrowserWallet: () => ({
+      address: state.browserAddress,
+      chainId: 84532,
+      connectorName: "MetaMask",
+      isConnected: state.isConnected,
+      isConnecting: false,
+      connectors: [{ uid: "mm", id: "metaMaskSDK", name: "MetaMask" }],
+      isMobileWithoutInjected: state.isMobileWithoutInjected,
+      metaMaskDeepLink: state.metaMaskDeepLink,
+      connectConnector: state.connectConnector,
+      disconnectWallet: state.disconnectWallet,
+      ensureChain: vi.fn(),
+      signPersonalChallenge: state.signPersonalChallenge,
+      signEip3009Authorization: vi.fn(),
+    }),
+  };
+});
 
 function makeUser(kycStatus = "verified"): User {
   return {
@@ -92,6 +102,9 @@ beforeEach(() => {
   };
   state.browserAddress = ADDRESS_1;
   state.isConnected = true;
+  state.isMobileWithoutInjected = false;
+  state.metaMaskDeepLink = null;
+  state.connectConnector.mockReset();
   state.challengeMutate.mockReset();
   state.linkMutate.mockReset();
   state.signPersonalChallenge.mockReset();
@@ -221,5 +234,47 @@ describe("InvestorWalletPanel", () => {
     expect(alert).toHaveTextContent(
       "This wallet address is already bound to another Tooken account.",
     );
+  });
+
+  it("handles mobile MetaMask connection in two gesture-safe steps and classifies ProviderNotFound cleanly", async () => {
+    expect(
+      classifyWalletLinkError(
+        new Error("Provider not found, @wagmi/core@3.6.10"),
+      ),
+    ).toMatchObject({
+      tone: "warning",
+      title: "Wallet app or extension not detected",
+      offerRetryChallenge: false,
+    });
+
+    state.isConnected = false;
+    state.browserAddress = undefined;
+    state.isMobileWithoutInjected = true;
+    state.metaMaskDeepLink =
+      "https://metamask.app.link/dapp/app.tooken.lu/account";
+    state.connectConnector.mockResolvedValueOnce({
+      address: ADDRESS_1,
+      chainId: 84532,
+      connectorName: "MetaMask",
+    });
+
+    renderPanel();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Connect and link my wallet/i }),
+    );
+
+    const deepLink = screen.getByRole("link", {
+      name: /Open in MetaMask app/i,
+    });
+    expect(deepLink).toHaveAttribute(
+      "href",
+      "https://metamask.app.link/dapp/app.tooken.lu/account",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /MetaMask/i }));
+    await waitFor(() =>
+      expect(state.connectConnector).toHaveBeenCalledTimes(1),
+    );
+    expect(state.challengeMutate).not.toHaveBeenCalled();
   });
 });

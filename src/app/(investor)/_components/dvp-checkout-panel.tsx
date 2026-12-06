@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   CircleAlert,
+  ExternalLink,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -41,6 +42,7 @@ import { cn } from "@/lib/utils";
 import {
   approveErc20AndWait,
   executeDirectEscrowDepositAndWait,
+  formatWalletConnectionError,
   readErc20Allowance,
   readErc20Balance,
   useBrowserWallet,
@@ -611,13 +613,28 @@ export function DvpCheckoutPanel({
                       onClick={() =>
                         void browserWallet
                           .connectConnector(connector)
-                          .catch((e) => setCheckoutError(errorMessage(e)))
+                          .catch((e) =>
+                            setCheckoutError(formatWalletConnectionError(e)),
+                          )
                       }
                     >
                       <Wallet /> {connector.name}
                     </Button>
                   ))}
                 </div>
+                {browserWallet.isMobileWithoutInjected &&
+                browserWallet.metaMaskDeepLink ? (
+                  <p className="text-xs text-muted-foreground">
+                    Prefer MetaMask&apos;s built-in browser?{" "}
+                    <a
+                      href={browserWallet.metaMaskDeepLink}
+                      className="inline-flex items-center gap-1 font-medium text-ink underline underline-offset-4 hover:text-brand"
+                    >
+                      Open in MetaMask app
+                      <ExternalLink className="size-3" aria-hidden />
+                    </a>
+                  </p>
+                ) : null}
               </div>
             ) : null}
 

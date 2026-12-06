@@ -72,25 +72,30 @@ vi.mock("@/lib/api/hooks", () => ({
   useLinkWallet: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
-vi.mock("@/lib/web3/browser-wallet", () => ({
-  useBrowserWallet: () => ({
-    address: state.connectedAddress,
-    chainId: state.chainId,
-    connectorName: "MetaMask",
-    isConnected: Boolean(state.connectedAddress),
-    isConnecting: false,
-    connectors: [{ uid: "mm", name: "MetaMask" }],
-    connectConnector: vi.fn(),
-    disconnectWallet: vi.fn(),
-    ensureChain: state.ensureChain,
-    signPersonalChallenge: vi.fn(),
-    signEip3009Authorization: state.signEip3009,
-  }),
-  readErc20Balance: vi.fn(async () => state.tokenBalance),
-  readErc20Allowance: vi.fn(async () => 0n),
-  approveErc20AndWait: vi.fn(),
-  executeDirectEscrowDepositAndWait: vi.fn(),
-}));
+vi.mock("@/lib/web3/browser-wallet", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/web3/browser-wallet")>();
+  return {
+    ...actual,
+    useBrowserWallet: () => ({
+      address: state.connectedAddress,
+      chainId: state.chainId,
+      connectorName: "MetaMask",
+      isConnected: Boolean(state.connectedAddress),
+      isConnecting: false,
+      connectors: [{ uid: "mm", name: "MetaMask" }],
+      connectConnector: vi.fn(),
+      disconnectWallet: vi.fn(),
+      ensureChain: state.ensureChain,
+      signPersonalChallenge: vi.fn(),
+      signEip3009Authorization: state.signEip3009,
+    }),
+    readErc20Balance: vi.fn(async () => state.tokenBalance),
+    readErc20Allowance: vi.fn(async () => 0n),
+    approveErc20AndWait: vi.fn(),
+    executeDirectEscrowDepositAndWait: vi.fn(),
+  };
+});
 
 function makeQuote(): IssuanceOrderPaymentQuote {
   return {

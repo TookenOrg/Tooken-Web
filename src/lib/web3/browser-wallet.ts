@@ -35,6 +35,156 @@ export type ConnectedWalletState = {
   connectors: readonly Connector[];
 };
 
+const MOBILE_USER_AGENT_RE = /Android|iPhone|iPad|iPod|IEMobile|Opera Mini/i;
+
+export function hasInjectedEthereumProvider(
+  win: unknown = typeof window !== "undefined" ? window : undefined,
+): boolean {
+  if (!win || typeof win !== "object") return false;
+  return Boolean((win as { ethereum?: unknown }).ethereum);
+}
+
+export function isMetaMaskOnlyEthereumProvider(
+  win: unknown = typeof window !== "undefined" ? window : undefined,
+): boolean {
+  if (!win || typeof win !== "object") return false;
+  const eth = (
+    win as {
+      ethereum?: {
+        isMetaMask?: boolean;
+        isRabby?: boolean;
+        isBraveWallet?: boolean;
+        isCoinbaseWallet?: boolean;
+        isTrust?: boolean;
+        isPhantom?: boolean;
+      };
+    }
+  ).ethereum;
+  return Boolean(
+    eth?.isMetaMask &&
+      !eth.isRabby &&
+      !eth.isBraveWallet &&
+      !eth.isCoinbaseWallet &&
+      !eth.isTrust &&
+      !eth.isPhantom,
+  );
+}
+
+export function isMobileUserAgent(
+  userAgent: string | undefined = typeof navigator !== "undefined"
+    ? navigator.userAgent
+    : undefined,
+): boolean {
+  return Boolean(userAgent && MOBILE_USER_AGENT_RE.test(userAgent));
+}
+
+/**
+ * Builds a MetaMask Mobile universal link that opens the target page inside
+ * MetaMask's built-in dApp browser (`https://metamask.app.link/dapp/<host><path>`).
+ * Returns `null` for loopback hosts that are unreachable from a phone.
+ */
+export function buildMetaMaskDappDeepLink(
+  href: string | undefined = typeof window !== "undefined"
+    ? window.location.href
+    : undefined,
+): string | null {
+  if (!href) return null;
+  try {
+    const parsed = new URL(href);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
+    }
+    if (
+      parsed.hostname === "localhost" ||
+      parsed.hostname === "127.0.0.1" ||
+      parsed.hostname === "[::1]"
+    ) {
+      return null;
+    }
+    return `https://metamask.app.link/dapp/${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Hides the bare fallback `injected` connector when `window.ethereum` does not
+ * exist (such as mobile Safari/Chrome), avoiding `ProviderNotFoundError`, and
+ * deduplicates connectors when EIP-6963 already surfaces the same wallet.
+ */
+export function filterAvailableConnectors<
+  T extends Pick<Connector, "id" | "name">,
+>(
+  allConnectors: readonly T[],
+  options?: {
+    hasInjected?: boolean;
+    injectedIsMetaMaskOnly?: boolean;
+  },
+): T[] {
+  const hasInjected = options?.hasInjected ?? hasInjectedEthereumProvider();
+  const injectedIsMetaMaskOnly =
+    options?.injectedIsMetaMaskOnly ?? isMetaMaskOnlyEthereumProvider();
+
+  const hasNamedMetaMask = allConnectors.some(
+    (c) => c.id !== "injected" && /metamask/i.test(c.name),
+  );
+  const seenNames = new Set<string>();
+  const result: T[] = [];
+
+  for (const connector of allConnectors) {
+    if (connector.id === "injected") {
+      if (!hasInjected) continue;
+      if (injectedIsMetaMaskOnly && hasNamedMetaMask) continue;
+    }
+    const normalizedName = connector.name.trim().toLowerCase();
+    if (seenNames.has(normalizedName)) continue;
+    seenNames.add(normalizedName);
+    result.push(connector);
+  }
+
+  return result;
+}
+
+export function isProviderNotFoundError(error: unknown): boolean {
+  const name = (error as { name?: string })?.name ?? "";
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "";
+  return (
+    name === "ProviderNotFoundError" || /provider not found/i.test(message)
+  );
+}
+
+export function formatWalletConnectionError(
+  error: unknown,
+  fallback = "Wallet connection failed.",
+): string {
+  if (isProviderNotFoundError(error)) {
+    return "No wallet extension was detected in this browser. Choose MetaMask or Coinbase Wallet to open your mobile wallet app, or open this page inside the MetaMask browser.";
+  }
+  const code = (error as { code?: number })?.code;
+  const raw =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "";
+  if (
+    code === 4001 ||
+    /user rejected|user denied|rejected the request|cancelled/i.test(raw)
+  ) {
+    return "Connection request was cancelled in your wallet.";
+  }
+  const firstLine = raw
+    .split("\n")
+    .map((line) => line.trim())
+    .find(Boolean);
+  return firstLine || fallback;
+}
+
 /**
  * Subscribes to the active wagmi account and available connectors directly from
  * `wagmiConfig`, working identically inside `<WagmiProvider>` and in isolated
@@ -42,18 +192,35 @@ export type ConnectedWalletState = {
  */
 export function useBrowserWallet() {
   const [account, setAccount] = useState(() => getAccount(wagmiConfig));
-  const [connectors, setConnectors] = useState<readonly Connector[]>(() =>
+  const [rawConnectors, setRawConnectors] = useState<readonly Connector[]>(() =>
     getConnectors(wagmiConfig),
   );
+  const [clientEnv, setClientEnv] = useState<{
+    mounted: boolean;
+    hasInjected: boolean;
+    isMobile: boolean;
+    metaMaskDeepLink: string | null;
+  }>({
+    mounted: false,
+    hasInjected: false,
+    isMobile: false,
+    metaMaskDeepLink: null,
+  });
 
   useEffect(() => {
     setAccount(getAccount(wagmiConfig));
-    setConnectors(getConnectors(wagmiConfig));
+    setRawConnectors(getConnectors(wagmiConfig));
+    setClientEnv({
+      mounted: true,
+      hasInjected: hasInjectedEthereumProvider(),
+      isMobile: isMobileUserAgent(),
+      metaMaskDeepLink: buildMetaMaskDappDeepLink(),
+    });
     const unwatchAccount = watchAccount(wagmiConfig, {
       onChange: (next) => setAccount(next),
     });
     const unwatchConnectors = watchConnectors(wagmiConfig, {
-      onChange: (next) => setConnectors(next),
+      onChange: (next) => setRawConnectors(next),
     });
     return () => {
       unwatchAccount();
@@ -61,8 +228,23 @@ export function useBrowserWallet() {
     };
   }, []);
 
+  const connectors = filterAvailableConnectors(rawConnectors, {
+    hasInjected: clientEnv.mounted ? clientEnv.hasInjected : false,
+  });
+  const isMobileWithoutInjected =
+    clientEnv.mounted && clientEnv.isMobile && !clientEnv.hasInjected;
+
   const connectConnector = useCallback(async (connector: Connector) => {
-    const res = await connect(wagmiConfig, { connector });
+    // Inside older MetaMask Mobile in-app browsers that inject window.ethereum
+    // without announcing EIP-6963, route directly to the injected connector
+    // rather than opening an external deep link.
+    const effectiveConnector =
+      connector.id === "metaMaskSDK" && isMetaMaskOnlyEthereumProvider()
+        ? (getConnectors(wagmiConfig).find((c) => c.id === "injected") ??
+          connector)
+        : connector;
+
+    const res = await connect(wagmiConfig, { connector: effectiveConnector });
     return {
       address: res.accounts[0] as Hex | undefined,
       chainId: res.chainId,
@@ -107,6 +289,8 @@ export function useBrowserWallet() {
     isConnected: account.isConnected && !!account.address,
     isConnecting: account.isConnecting || account.isReconnecting,
     connectors,
+    isMobileWithoutInjected,
+    metaMaskDeepLink: clientEnv.metaMaskDeepLink,
     connectConnector,
     disconnectWallet,
     ensureChain,

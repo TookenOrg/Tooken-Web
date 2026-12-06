@@ -5,6 +5,7 @@ import {
   ArrowRight,
   CheckCircle2,
   CircleAlert,
+  ExternalLink,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -39,7 +40,10 @@ import {
 import type { User, UserWalletStatus } from "@/lib/api/types";
 import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
-import { useBrowserWallet } from "@/lib/web3/browser-wallet";
+import {
+  isProviderNotFoundError,
+  useBrowserWallet,
+} from "@/lib/web3/browser-wallet";
 import { stablecoinSymbolForCurrency } from "@/lib/web3/dvp";
 import { resolveExplorerChainId } from "@/lib/web3/explorer";
 
@@ -152,6 +156,16 @@ export function classifyWalletLinkError(error: unknown): LinkErrorDetail {
       message:
         "The signature request was declined in your wallet. You can request a fresh challenge whenever you are ready.",
       offerRetryChallenge: true,
+    };
+  }
+
+  if (isProviderNotFoundError(error)) {
+    return {
+      tone: "warning",
+      title: "Wallet app or extension not detected",
+      message:
+        "No wallet extension was detected in this browser. Choose MetaMask or Coinbase Wallet to open your mobile wallet app, or open this page inside the MetaMask browser.",
+      offerRetryChallenge: false,
     };
   }
 
@@ -289,6 +303,13 @@ export function InvestorWalletPanel({
       }
       if (connected.connectorName && !labelInput) {
         setLabelInput(connected.connectorName);
+      }
+      // On mobile browsers without an injected provider, connecting already
+      // bounced to the wallet app via deep link. Stop here so the user triggers
+      // the EIP-191 signature from a fresh tap rather than getting blocked by
+      // mobile user-gesture guards after an async challenge fetch.
+      if (browserWallet.isMobileWithoutInjected) {
+        return;
       }
       await signAndBindAddress(
         connected.address,
@@ -657,6 +678,19 @@ export function InvestorWalletPanel({
                     </Button>
                   ))}
                 </div>
+                {browserWallet.isMobileWithoutInjected &&
+                browserWallet.metaMaskDeepLink ? (
+                  <p className="text-xs text-muted-foreground">
+                    Prefer MetaMask&apos;s built-in browser?{" "}
+                    <a
+                      href={browserWallet.metaMaskDeepLink}
+                      className="inline-flex items-center gap-1 font-medium text-ink underline underline-offset-4 hover:text-brand"
+                    >
+                      Open in MetaMask app
+                      <ExternalLink className="size-3" aria-hidden />
+                    </a>
+                  </p>
+                ) : null}
               </div>
             )}
 

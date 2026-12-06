@@ -31,35 +31,40 @@ vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("@/lib/web3/browser-wallet", () => ({
-  useBrowserWallet: () => ({
-    address: state.connectedAddress,
-    chainId: state.chainId,
-    connectorName: "MetaMask",
-    isConnected: Boolean(state.connectedAddress),
-    isConnecting: false,
-    connectors: [{ uid: "mm", name: "MetaMask" }],
-    connectConnector: vi.fn(),
-    disconnectWallet: vi.fn(),
-    ensureChain: state.ensureChain,
-    signPersonalChallenge: vi.fn(),
-    signEip3009Authorization: vi.fn(),
-  }),
-  readEscrowDeposit: vi.fn(async () => ({
-    payer: PAYER,
-    securityToken: "0xCafac3dD18aC6c6e92c921884f9E4176737C052c",
-    paymentToken: "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
-    payoutWallet: "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
-    sharesAmount: 10000000000000000000n,
-    grossAmount: 1000000000n,
-    feeAmount: 20000000n,
-    depositedAt: state.depositedAt,
-    status: state.depositStatus,
-    unlockDelaySeconds: 72 * 3600,
-  })),
-  executeEmergencyReclaimAndWait: (...args: unknown[]) =>
-    state.reclaimMock(...args),
-}));
+vi.mock("@/lib/web3/browser-wallet", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/web3/browser-wallet")>();
+  return {
+    ...actual,
+    useBrowserWallet: () => ({
+      address: state.connectedAddress,
+      chainId: state.chainId,
+      connectorName: "MetaMask",
+      isConnected: Boolean(state.connectedAddress),
+      isConnecting: false,
+      connectors: [{ uid: "mm", name: "MetaMask" }],
+      connectConnector: vi.fn(),
+      disconnectWallet: vi.fn(),
+      ensureChain: state.ensureChain,
+      signPersonalChallenge: vi.fn(),
+      signEip3009Authorization: vi.fn(),
+    }),
+    readEscrowDeposit: vi.fn(async () => ({
+      payer: PAYER,
+      securityToken: "0xCafac3dD18aC6c6e92c921884f9E4176737C052c",
+      paymentToken: "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
+      payoutWallet: "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+      sharesAmount: 10000000000000000000n,
+      grossAmount: 1000000000n,
+      feeAmount: 20000000n,
+      depositedAt: state.depositedAt,
+      status: state.depositStatus,
+      unlockDelaySeconds: 72 * 3600,
+    })),
+    executeEmergencyReclaimAndWait: (...args: unknown[]) =>
+      state.reclaimMock(...args),
+  };
+});
 
 function makeStuckOnchainOrder(): IssuanceOrder {
   return {

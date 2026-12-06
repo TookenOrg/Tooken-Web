@@ -2,12 +2,26 @@
 
 import { base, baseSepolia, hardhat } from "viem/chains";
 import { type CreateConnectorFn, createConfig, http } from "wagmi";
-import { coinbaseWallet, injected, walletConnect } from "wagmi/connectors";
+import {
+  coinbaseWallet,
+  injected,
+  metaMask,
+  walletConnect,
+} from "wagmi/connectors";
 
 export const SUPPORTED_CHAINS = [base, baseSepolia, hardhat] as const;
 
 function buildConnectors(): CreateConnectorFn[] {
+  const dappOrigin =
+    typeof window !== "undefined" ? window.location.origin : undefined;
+
   const connectors: CreateConnectorFn[] = [
+    metaMask({
+      dapp: {
+        name: "Tooken",
+        ...(dappOrigin ? { url: dappOrigin } : {}),
+      },
+    }),
     injected(),
     coinbaseWallet({
       appName: "Tooken",

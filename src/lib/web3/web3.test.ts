@@ -7,6 +7,15 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IssuanceOrderPaymentQuote } from "@/lib/api/types";
 import {
+  buildMetaMaskDappDeepLink,
+  filterAvailableConnectors,
+  formatWalletConnectionError,
+  isMetaMaskOnlyEthereumProvider,
+  isMobileUserAgent,
+  isProviderNotFoundError,
+} from "./browser-wallet";
+import { createWagmiConfig } from "./config";
+import {
   buildDirectDepositArgs,
   buildEip3009TypedData,
   buildSubmitAuthorizationPayload,
@@ -223,5 +232,79 @@ describe("EIP-3009 typed data and TookenDvPEscrow ABI", () => {
       nowSeconds: depositedAt + EMERGENCY_RECLAIM_DELAY_SECONDS + 1000,
     });
     expect(alreadySettled.canReclaimNow).toBe(false);
+  });
+});
+
+describe("mobile wallet connector discovery and ProviderNotFound safeguards", () => {
+  it("registers the dedicated MetaMask connector and hides bare injected when window.ethereum is absent", () => {
+    const cfg = createWagmiConfig();
+    const visibleOnMobileSafari = filterAvailableConnectors(cfg.connectors, {
+      hasInjected: false,
+      injectedIsMetaMaskOnly: false,
+    });
+
+    expect(visibleOnMobileSafari.map((c) => c.name)).toContain("MetaMask");
+    expect(visibleOnMobileSafari.map((c) => c.id)).not.toContain("injected");
+  });
+
+  it("keeps fallback injected only for non-MetaMask injected providers and deduplicates MetaMask-only injection", () => {
+    const raw = [
+      { id: "metaMaskSDK", name: "MetaMask" },
+      { id: "injected", name: "Injected" },
+      { id: "coinbaseWalletSDK", name: "Coinbase Wallet" },
+    ];
+
+    expect(
+      filterAvailableConnectors(raw, {
+        hasInjected: true,
+        injectedIsMetaMaskOnly: true,
+      }).map((c) => c.id),
+    ).toEqual(["metaMaskSDK", "coinbaseWalletSDK"]);
+
+    expect(
+      filterAvailableConnectors(raw, {
+        hasInjected: true,
+        injectedIsMetaMaskOnly: false,
+      }).map((c) => c.id),
+    ).toEqual(["metaMaskSDK", "injected", "coinbaseWalletSDK"]);
+
+    expect(
+      isMetaMaskOnlyEthereumProvider({ ethereum: { isMetaMask: true } }),
+    ).toBe(true);
+    expect(
+      isMetaMaskOnlyEthereumProvider({
+        ethereum: { isMetaMask: true, isRabby: true },
+      }),
+    ).toBe(false);
+  });
+
+  it("detects mobile user agents, builds MetaMask dApp deep links, and formats ProviderNotFound errors", () => {
+    expect(
+      isMobileUserAgent(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",
+      ),
+    ).toBe(true);
+    expect(
+      isMobileUserAgent(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36",
+      ),
+    ).toBe(false);
+
+    expect(
+      buildMetaMaskDappDeepLink(
+        "https://app.tooken.lu/real-estate/5/buy?tab=dvp#pay",
+      ),
+    ).toBe(
+      "https://metamask.app.link/dapp/app.tooken.lu/real-estate/5/buy?tab=dvp#pay",
+    );
+    expect(
+      buildMetaMaskDappDeepLink("http://localhost:3000/account"),
+    ).toBeNull();
+
+    const wagmiErr = new Error("Provider not found, @wagmi/core@3.6.10");
+    expect(isProviderNotFoundError(wagmiErr)).toBe(true);
+    expect(formatWalletConnectionError(wagmiErr)).toContain(
+      "Choose MetaMask or Coinbase Wallet",
+    );
   });
 });

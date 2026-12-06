@@ -3,6 +3,7 @@
 import {
   AlertTriangle,
   CircleAlert,
+  ExternalLink,
   Loader2,
   RefreshCw,
   ShieldAlert,
@@ -24,6 +25,7 @@ import { cn } from "@/lib/utils";
 import {
   type EscrowOnChainDeposit,
   executeEmergencyReclaimAndWait,
+  formatWalletConnectionError,
   readEscrowDeposit,
   useBrowserWallet,
 } from "@/lib/web3/browser-wallet";
@@ -303,23 +305,40 @@ export function EmergencyReclaimPanel({
             </div>
 
             {!browserWallet.isConnected ? (
-              <div className="flex flex-wrap gap-2">
-                {browserWallet.connectors.map((connector) => (
-                  <Button
-                    key={connector.uid}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={reclaiming}
-                    onClick={() =>
-                      void browserWallet
-                        .connectConnector(connector)
-                        .catch((e) => setError(errorMessage(e)))
-                    }
-                  >
-                    <Wallet /> Connect {connector.name}
-                  </Button>
-                ))}
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  {browserWallet.connectors.map((connector) => (
+                    <Button
+                      key={connector.uid}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={reclaiming}
+                      onClick={() =>
+                        void browserWallet
+                          .connectConnector(connector)
+                          .catch((e) =>
+                            setError(formatWalletConnectionError(e)),
+                          )
+                      }
+                    >
+                      <Wallet /> Connect {connector.name}
+                    </Button>
+                  ))}
+                </div>
+                {browserWallet.isMobileWithoutInjected &&
+                browserWallet.metaMaskDeepLink ? (
+                  <p className="text-xs text-muted-foreground">
+                    Prefer MetaMask&apos;s built-in browser?{" "}
+                    <a
+                      href={browserWallet.metaMaskDeepLink}
+                      className="inline-flex items-center gap-1 font-medium text-ink underline underline-offset-4 hover:text-brand"
+                    >
+                      Open in MetaMask app
+                      <ExternalLink className="size-3" aria-hidden />
+                    </a>
+                  </p>
+                ) : null}
               </div>
             ) : (
               <Button
