@@ -1,4 +1,5 @@
 import {
+  ApiError,
   apiData,
   apiRequest,
   newIdempotencyKey,
@@ -16,6 +17,7 @@ import type {
   HealthResponse,
   IdentityInfos,
   IssuanceOrder,
+  IssuanceOrderFiatPayment,
   IssuanceOrderPaymentQuote,
   Issuer,
   IssuerPatchRequest,
@@ -224,6 +226,28 @@ export const orderApi = {
     apiRequest<IssuanceOrder>(
       `/assets/real-estate/issuance/orders/${enc(orderRef)}`,
       { timeoutMs: 15_000 },
+    ),
+  /**
+   * Euro payment of the order, or null when none was started (404). Test
+   * networks only: a simulated SEPA wire converted to EURC by Circle.
+   */
+  fiatPayment: (orderRef: string) =>
+    apiData<IssuanceOrderFiatPayment>(
+      `/assets/real-estate/issuance/orders/${enc(orderRef)}/fiat-payment`,
+      { timeoutMs: 15_000 },
+    ).catch((err: unknown) => {
+      if (err instanceof ApiError && err.status === 404) return null;
+      throw err;
+    }),
+  /** Starts the euro payment; calling it again returns the one in progress. */
+  startFiatPayment: (orderRef: string) =>
+    apiData<IssuanceOrderFiatPayment>(
+      `/assets/real-estate/issuance/orders/${enc(orderRef)}/fiat-payment`,
+      {
+        method: "POST",
+        body: { method: "SEPA_TRANSFER" },
+        timeoutMs: ONCHAIN_TIMEOUT_MS,
+      },
     ),
   paymentQuote: (orderRef: string) =>
     apiData<IssuanceOrderPaymentQuote>(

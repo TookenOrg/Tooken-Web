@@ -623,6 +623,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assets/real-estate/issuance/orders/{orderRef}/fiat-payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Follow the euro payment of an order, step by step, with its on-chain evidence */
+        get: operations["getIssuanceOrderFiatPayment"];
+        put?: never;
+        /**
+         * Pay an order in euros, converted to EURC and paid into the DvP escrow automatically
+         * @description For an investor without a wallet of their own. Simulates a SEPA wire of the order amount (gross + fee) to the platform Circle Mint sandbox account, then, in the background: Circle credits the euros, sends the same amount of EURC on chain to the investor custodial wallet (registered as a Circle recipient, which a platform administrator approves once in the Circle console), and that wallet pays TookenDvPEscrow through the same EIP-3009 relay as a MetaMask payment, which triggers the DvP settlement. Test networks and test money only. The order reservation is extended to cover the wire. Calling it again for the same order returns the payment already in progress.
+         */
+        post: operations["startIssuanceOrderFiatPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assets/real-estate/issuance/orders/{orderRef}/cancel": {
         parameters: {
             query?: never;
@@ -942,6 +963,26 @@ export interface paths {
         put?: never;
         /** Withdraw the given amount for the userId in the sharetoken */
         post: operations["burnTokenAsync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/dvp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trigger on-chain DvP escrow event reconciliation
+         * @description Receives HMAC-SHA256 signed webhook notifications from an external EVM event provider (such as Alchemy via X-Alchemy-Signature or any custom sender via X-Webhook-Signature) and wakes the DvP escrow log watcher immediately plus after block confirmations. The payload itself is never trusted as payment proof; reconciliation always verifies canonical confirmed logs directly on-chain through the persisted block cursor. Authenticated with the DVP_WEBHOOK_SECRET environment variable.
+         */
+        post: operations["postDvPWebhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2065,6 +2106,67 @@ export interface components {
         };
         SubmitIssuanceOrderAuthorizationResponse: components["schemas"]["APIResponse"] & {
             data: components["schemas"]["SubmitIssuanceOrderAuthorizationData"];
+        };
+        StartIssuanceOrderFiatPaymentRequest: {
+            /**
+             * @description How the euros are paid. Only a simulated SEPA wire is supported.
+             * @enum {string}
+             */
+            method: "SEPA_TRANSFER";
+        };
+        IssuanceOrderFiatPaymentStep: {
+            /**
+             * @description EUR_PAYMENT: the euros are credited to the Circle account. EURC_CONVERSION: Circle sends the same amount of EURC to the investor wallet. ESCROW_PAYMENT: the investor wallet pays the DvP escrow in EURC. SETTLEMENT: the escrow swaps the EURC for the shares.
+             * @enum {string}
+             */
+            name: "EUR_PAYMENT" | "EURC_CONVERSION" | "ESCROW_PAYMENT" | "SETTLEMENT";
+            /** @enum {string} */
+            status: "PENDING" | "DONE" | "FAILED";
+            /** @description Circle deposit id for EUR_PAYMENT, transaction hash for the on-chain steps. */
+            evidence?: string | null;
+        };
+        IssuanceOrderFiatPayment: {
+            orderRef: string;
+            /** @example SEPA_TRANSFER */
+            method: string;
+            /**
+             * @description Internal step of the euro payment; FAILED needs a platform administrator.
+             * @enum {string}
+             */
+            status: "WIRE_PENDING" | "WIRE_SENT" | "EUR_RECEIVED" | "EURC_TRANSFER_REQUESTED" | "EURC_RECEIVED" | "ESCROW_DEPOSITED" | "FAILED";
+            /**
+             * @description Euros paid, two decimals (gross + fee of the order)
+             * @example 100.00
+             */
+            amount: string;
+            /** @example EUR */
+            currency: string;
+            /**
+             * @description Reference of the SEPA wire, found again on the Circle deposit
+             * @example EXT2EBE1F767D4443F9A3
+             */
+            wireReference: string;
+            /** @description Custodial wallet that receives the EURC and pays the escrow */
+            investorWallet: string;
+            circleDepositId?: string | null;
+            circleTransferId?: string | null;
+            /** @description Transaction in which Circle sent the EURC to the investor wallet */
+            eurcTransferTxHash?: string | null;
+            /** @description Transaction in which the investor wallet paid TookenDvPEscrow */
+            escrowDepositTxHash?: string | null;
+            /** @description Transaction in which the escrow settled the order */
+            settlementTxHash?: string | null;
+            /** @description Why the payment is waiting, retrying, or failed */
+            lastError?: string | null;
+            steps: components["schemas"]["IssuanceOrderFiatPaymentStep"][];
+            order?: components["schemas"]["IssuanceOrder"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        IssuanceOrderFiatPaymentResponse: components["schemas"]["APIResponse"] & {
+            data: components["schemas"]["IssuanceOrderFiatPayment"];
         };
         RefundIssuanceOrderRequest: {
             /**
@@ -4242,6 +4344,144 @@ export interface operations {
             };
         };
     };
+    getIssuanceOrderFiatPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderRef: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Euro payment of the order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuanceOrderFiatPaymentResponse"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Order not found, owned by another user, or never paid in euros */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+        };
+    };
+    startIssuanceOrderFiatPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderRef: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartIssuanceOrderFiatPaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description A euro payment was already in progress for this order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuanceOrderFiatPaymentResponse"];
+                };
+            };
+            /** @description Euro payment started; follow it with GET on the same path */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuanceOrderFiatPaymentResponse"];
+                };
+            };
+            /** @description Malformed request or unsupported payment method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Order not found, or owned by another user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Fiat payment disabled, order not awaiting payment or not payable in euros, investor without a verified platform-managed wallet, or a previous euro payment of the order failed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Blockchain node unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+        };
+    };
     cancelIssuanceOrder: {
         parameters: {
             query?: never;
@@ -5161,6 +5401,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BurnTokenResponse"];
+                };
+            };
+        };
+    };
+    postDvPWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Hex-encoded HMAC-SHA256 digest of the raw request body signed with DVP_WEBHOOK_SECRET. */
+                "X-Alchemy-Signature"?: string;
+                /** @description Hex-encoded HMAC-SHA256 digest (optionally prefixed with sha256=) of the raw request body signed with DVP_WEBHOOK_SECRET. */
+                "X-Webhook-Signature"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Signature verified; DvP escrow reconciliation scheduled. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Request body could not be read. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Missing or invalid HMAC-SHA256 webhook signature. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Webhook payload exceeds the maximum allowed body size. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description DVP_WEBHOOK_SECRET is not configured, or the server is shutting down. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
                 };
             };
         };

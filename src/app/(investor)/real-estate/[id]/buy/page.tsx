@@ -76,6 +76,7 @@ import {
   DvpCheckoutPanel,
   DvpSettlementTracker,
 } from "../../../_components/dvp-checkout-panel";
+import { OrderPaymentOptions } from "../../../_components/fiat-payment-panel";
 import { OfferingWalletReadiness } from "../../../_components/investor-wallet-panel";
 import { OrderPaymentSection } from "../../../_components/order-payment-section";
 
@@ -1287,15 +1288,17 @@ function SubscriptionFlow({
                     order={placed}
                     directDepositTxHash={directDepositTxHash}
                   />
-                  <DvpCheckoutPanel
-                    order={placed}
-                    user={user}
-                    refreshUser={refreshUser}
-                    onOrderRefresh={() => void orderQuery.refetch()}
-                    onDirectDepositMined={(tx) => setDirectDepositTxHash(tx)}
-                    onCreateNewOrder={startAnother}
-                  />
-                  <OrderPaymentSection order={placed} />
+                  <OrderPaymentOptions order={placed}>
+                    <DvpCheckoutPanel
+                      order={placed}
+                      user={user}
+                      refreshUser={refreshUser}
+                      onOrderRefresh={() => void orderQuery.refetch()}
+                      onDirectDepositMined={(tx) => setDirectDepositTxHash(tx)}
+                      onCreateNewOrder={startAnother}
+                    />
+                    <OrderPaymentSection order={placed} />
+                  </OrderPaymentOptions>
 
                   <Panel>
                     <PanelHeader title="Order total" />

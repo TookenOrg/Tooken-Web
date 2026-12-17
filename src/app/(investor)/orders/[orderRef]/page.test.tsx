@@ -41,6 +41,19 @@ vi.mock("@/lib/auth/session-context", () => ({
 }));
 
 vi.mock("@/lib/api/hooks", () => ({
+  useOrderFiatPayment: () => ({
+    data: null,
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+  useStartFiatPayment: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
   useOrder: () => state.order,
   useRealEstate: () => state.estate,
   useCancelOrder: () => ({

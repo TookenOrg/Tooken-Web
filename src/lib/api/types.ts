@@ -40,6 +40,9 @@ export type SubmitIssuanceOrderAuthorizationRequest =
   Schemas["SubmitIssuanceOrderAuthorizationRequest"];
 export type SubmitIssuanceOrderAuthorizationData =
   Schemas["SubmitIssuanceOrderAuthorizationData"];
+export type IssuanceOrderFiatPayment = Schemas["IssuanceOrderFiatPayment"];
+export type IssuanceOrderFiatPaymentStep =
+  Schemas["IssuanceOrderFiatPaymentStep"];
 export type RefundIssuanceOrderRequest = Schemas["RefundIssuanceOrderRequest"];
 export type RefundReason = RefundIssuanceOrderRequest["reason"];
 

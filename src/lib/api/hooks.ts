@@ -7,6 +7,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useSession } from "@/lib/auth/session-context";
+import { isFiatPaymentFinished } from "@/lib/fiat-payment";
 import { isOrderInFlight } from "@/lib/status";
 import {
   contractApi,
@@ -23,6 +24,7 @@ import {
 import type {
   DeployDvPEscrowRequest,
   IssuanceOrder,
+  IssuanceOrderFiatPayment,
   IssuerPatchRequest,
   IssuerWriteRequest,
   RealEstatePatchRequest,
@@ -44,6 +46,7 @@ export const queryKeys = {
   orders: ["orders"] as const,
   order: (ref: string) => ["orders", ref] as const,
   orderPaymentQuote: (ref: string) => ["orders", ref, "payment-quote"] as const,
+  orderFiatPayment: (ref: string) => ["orders", ref, "fiat-payment"] as const,
   kycList: (filter: KycListFilter) => ["kyc", "list", filter] as const,
   kyc: (id: number) => ["kyc", id] as const,
   kycAll: ["kyc"] as const,
@@ -243,6 +246,57 @@ function syncOrderCache(qc: QueryClient, order: IssuanceOrder) {
   qc.invalidateQueries({ queryKey: queryKeys.orders });
   qc.invalidateQueries({ queryKey: queryKeys.order(order.orderRef) });
   invalidateRealEstates(qc, order.realEstateId);
+}
+
+/**
+ * Stores the order carried by a euro payment answer. Unlike syncOrderCache it
+ * invalidates exact keys only: a prefix match on ["orders", ref] would also
+ * hit the euro payment query and make it refetch itself forever.
+ */
+function syncOrderFromFiatPayment(qc: QueryClient, order: IssuanceOrder) {
+  const previous = qc.getQueryData<IssuanceOrder>(
+    queryKeys.order(order.orderRef),
+  );
+  qc.setQueryData(queryKeys.order(order.orderRef), order);
+  if (previous?.statusCode !== order.statusCode) {
+    qc.invalidateQueries({ queryKey: queryKeys.orders, exact: true });
+    invalidateRealEstates(qc, order.realEstateId);
+  }
+}
+
+/**
+ * Follows the euro payment of an order (null when none was started) and polls
+ * it while it runs. The order embedded in each answer refreshes the order
+ * cache, so the rest of the page follows the settlement too.
+ */
+export function useOrderFiatPayment(
+  orderRef: string | undefined,
+  enabled = true,
+) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: queryKeys.orderFiatPayment(orderRef ?? ""),
+    queryFn: async () => {
+      const payment = await orderApi.fiatPayment(orderRef as string);
+      if (payment?.order) syncOrderFromFiatPayment(qc, payment.order);
+      return payment;
+    },
+    enabled: !!orderRef && enabled,
+    retry: false,
+    refetchInterval: (q) =>
+      q.state.data && !isFiatPaymentFinished(q.state.data) ? 5000 : false,
+  });
+}
+
+export function useStartFiatPayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orderRef: string) => orderApi.startFiatPayment(orderRef),
+    onSuccess: (payment) => {
+      qc.setQueryData(queryKeys.orderFiatPayment(payment.orderRef), payment);
+      if (payment.order) syncOrderFromFiatPayment(qc, payment.order);
+    },
+  });
 }
 
 export function useOrderPaymentQuote(
