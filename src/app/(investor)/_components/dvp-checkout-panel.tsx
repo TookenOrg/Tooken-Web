@@ -526,8 +526,8 @@ export function DvpCheckoutPanel({
               <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
               <p>
                 Connect and verify your personal Base wallet below to pay
-                instantly in {stablecoin} with zero gas fees, or use the bank
-                transfer option underneath.
+                instantly in {stablecoin} with zero gas fees, or choose another
+                payment method.
               </p>
             </div>
             {user ? (

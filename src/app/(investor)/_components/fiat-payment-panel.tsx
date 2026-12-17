@@ -59,7 +59,7 @@ const STEP_LABELS: Record<
 };
 
 /** Whether the order can start a euro payment, wallet aside. */
-function orderAcceptsEuros(order: IssuanceOrder, now: number): boolean {
+export function orderAcceptsEuros(order: IssuanceOrder, now: number): boolean {
   const expires = Date.parse(order.reservationExpiresAt);
   return (
     order.statusCode === "AWAITING_PAYMENT" &&
@@ -82,32 +82,12 @@ export function walletPaysInEuros(
  * then hidden so the investor cannot pay twice. A failed one stays blocking,
  * because the euros may already have been received.
  */
-function useHasFiatPayment(order: IssuanceOrder): boolean {
+export function useHasFiatPayment(order: IssuanceOrder): boolean {
   const query = useOrderFiatPayment(
     order.orderRef,
     order.currencyCode === "EUR",
   );
   return !!query.data;
-}
-
-/**
- * Offers the euro payment next to the other ways to pay (MetaMask, bank
- * details), passed as children, and hides them once a euro payment exists.
- */
-export function OrderPaymentOptions({
-  order,
-  children,
-}: {
-  order: IssuanceOrder;
-  children: React.ReactNode;
-}) {
-  const hasFiatPayment = useHasFiatPayment(order);
-  return (
-    <>
-      <FiatPaymentPanel order={order} />
-      {hasFiatPayment ? null : children}
-    </>
-  );
 }
 
 /**

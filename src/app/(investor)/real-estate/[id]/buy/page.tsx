@@ -71,14 +71,11 @@ import {
 } from "@/lib/portfolio";
 import { canInvest, isOrderSettled } from "@/lib/status";
 import { cn } from "@/lib/utils";
-import { stablecoinSymbolForCurrency } from "@/lib/web3/dvp";
 import {
   DvpCheckoutPanel,
   DvpSettlementTracker,
 } from "../../../_components/dvp-checkout-panel";
-import { OrderPaymentOptions } from "../../../_components/fiat-payment-panel";
-import { OfferingWalletReadiness } from "../../../_components/investor-wallet-panel";
-import { OrderPaymentSection } from "../../../_components/order-payment-section";
+import { OrderPaymentOptions } from "../../../_components/order-payment-options";
 
 type Step = "amount" | "review" | "done";
 
@@ -396,7 +393,6 @@ function SubscriptionFlow({
   const orderQuery = useOrder(orderRef, {
     forcePoll: Boolean(directDepositTxHash),
   });
-  const stablecoin = stablecoinSymbolForCurrency(currency);
 
   const title = estate.title ?? `Offering #${estate.id}`;
   const pendingIntent = !!intent?.submitted && !intent.orderRef;
@@ -1131,20 +1127,10 @@ function SubscriptionFlow({
                         ]),
                     {
                       label: "Settlement",
-                      value: stablecoin
-                        ? `Instant gasless ${stablecoin} on Base or bank transfer`
-                        : "Bank transfer",
+                      value: "Payment method chosen after you place the order",
                     },
                   ]}
                 />
-
-                {stablecoin ? (
-                  <OfferingWalletReadiness
-                    user={user}
-                    refreshUser={refreshUser}
-                    currencyCode={currency}
-                  />
-                ) : null}
 
                 <fieldset className="space-y-3">
                   <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -1288,17 +1274,21 @@ function SubscriptionFlow({
                     order={placed}
                     directDepositTxHash={directDepositTxHash}
                   />
-                  <OrderPaymentOptions order={placed}>
-                    <DvpCheckoutPanel
-                      order={placed}
-                      user={user}
-                      refreshUser={refreshUser}
-                      onOrderRefresh={() => void orderQuery.refetch()}
-                      onDirectDepositMined={(tx) => setDirectDepositTxHash(tx)}
-                      onCreateNewOrder={startAnother}
-                    />
-                    <OrderPaymentSection order={placed} />
-                  </OrderPaymentOptions>
+                  <OrderPaymentOptions
+                    order={placed}
+                    onchainCheckout={
+                      <DvpCheckoutPanel
+                        order={placed}
+                        user={user}
+                        refreshUser={refreshUser}
+                        onOrderRefresh={() => void orderQuery.refetch()}
+                        onDirectDepositMined={(tx) =>
+                          setDirectDepositTxHash(tx)
+                        }
+                        onCreateNewOrder={startAnother}
+                      />
+                    }
+                  />
 
                   <Panel>
                     <PanelHeader title="Order total" />

@@ -7,7 +7,7 @@ import type {
   IssuanceOrderFiatPaymentStep,
 } from "@/lib/api/types";
 import { isFiatPaymentFinished } from "@/lib/fiat-payment";
-import { OrderPaymentOptions } from "./fiat-payment-panel";
+import { OrderPaymentOptions } from "./order-payment-options";
 
 const WALLET = "0x39FBDE8CA3312fCeb831f438D87B8BB0e4EccCA1";
 const EURC_TX = `0x${"aa".repeat(32)}`;
@@ -107,9 +107,10 @@ function makePayment(
 function renderOptions(order = makeOrder()) {
   return render(
     <TooltipProvider>
-      <OrderPaymentOptions order={order}>
-        <p>MetaMask checkout</p>
-      </OrderPaymentOptions>
+      <OrderPaymentOptions
+        order={order}
+        onchainCheckout={<p>MetaMask checkout</p>}
+      />
     </TooltipProvider>,
   );
 }
@@ -122,13 +123,28 @@ beforeEach(() => {
 });
 
 describe("OrderPaymentOptions", () => {
-  it("offers the euro payment to a verified platform wallet, next to MetaMask", async () => {
+  it("selects the euro payment for a platform wallet, MetaMask one click away", async () => {
     state.start.mockResolvedValue(makePayment());
     renderOptions();
 
-    expect(screen.getByText("MetaMask checkout")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /pay in euros/i })).toBeChecked();
+    expect(screen.queryByText("MetaMask checkout")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /by SEPA transfer/i }));
     await waitFor(() => expect(state.start).toHaveBeenCalledWith("ORD-EUR-1"));
+
+    fireEvent.click(screen.getByRole("radio", { name: /crypto wallet/i }));
+    expect(screen.getByText("MetaMask checkout")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /by SEPA transfer/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("selects the investor's own wallet when it is ready", () => {
+    state.custody = "external";
+    renderOptions();
+
+    expect(screen.getByRole("radio", { name: /crypto wallet/i })).toBeChecked();
+    expect(screen.getByText("MetaMask checkout")).toBeInTheDocument();
   });
 
   it.each([
@@ -144,6 +160,9 @@ describe("OrderPaymentOptions", () => {
     Object.assign(state, wallet);
     renderOptions(order);
 
+    expect(
+      screen.queryByRole("radio", { name: /pay in euros/i }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /by SEPA transfer/i }),
     ).not.toBeInTheDocument();

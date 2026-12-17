@@ -50,8 +50,7 @@ import {
   DvpSettlementTracker,
 } from "../../_components/dvp-checkout-panel";
 import { EmergencyReclaimPanel } from "../../_components/emergency-reclaim-panel";
-import { OrderPaymentOptions } from "../../_components/fiat-payment-panel";
-import { OrderPaymentSection } from "../../_components/order-payment-section";
+import { OrderPaymentOptions } from "../../_components/order-payment-options";
 import { OrderTimeline } from "../../_components/order-timeline";
 import { useNow } from "../../_components/use-now";
 
@@ -255,17 +254,18 @@ export default function OrderDetailPage() {
           directDepositTxHash={directDepositTxHash}
         />
 
-        <OrderPaymentOptions order={order}>
-          <DvpCheckoutPanel
-            order={order}
-            user={user}
-            refreshUser={refreshUser}
-            onOrderRefresh={() => void query.refetch()}
-            onDirectDepositMined={(tx) => setDirectDepositTxHash(tx)}
-          />
-
-          <OrderPaymentSection order={order} />
-        </OrderPaymentOptions>
+        <OrderPaymentOptions
+          order={order}
+          onchainCheckout={
+            <DvpCheckoutPanel
+              order={order}
+              user={user}
+              refreshUser={refreshUser}
+              onOrderRefresh={() => void query.refetch()}
+              onDirectDepositMined={(tx) => setDirectDepositTxHash(tx)}
+            />
+          }
+        />
 
         <EmergencyReclaimPanel
           order={order}

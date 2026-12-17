@@ -307,6 +307,7 @@ export interface paths {
          *     Every step is idempotent on its own, so replaying the call after a partial failure resumes where it stopped instead of deploying a second identity. A hash is therefore returned only for the steps this call actually performed, and omitted for those it found already done.
          *     The work is synchronous: the answer comes once the chain has confirmed, which on a public network takes minutes rather than seconds.
          *     Reserved to an ADMIN. Registering an investor is what makes a mint possible for them, so it is a decision, not a formality.
+         *     When euro payments are enabled and the wallet is a platform custodial wallet, it is also added to the Circle address book, so an administrator approves it in the Circle console now rather than during the investor's first euro payment. A Circle failure is only logged and never changes this answer.
          */
         post: operations["SyncApprovedKycVerificationOnChain"];
         delete?: never;
