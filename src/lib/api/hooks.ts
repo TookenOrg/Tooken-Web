@@ -24,7 +24,6 @@ import {
 import type {
   DeployDvPEscrowRequest,
   IssuanceOrder,
-  IssuanceOrderFiatPayment,
   IssuerPatchRequest,
   IssuerWriteRequest,
   RealEstatePatchRequest,
