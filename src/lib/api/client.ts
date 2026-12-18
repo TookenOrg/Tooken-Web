@@ -193,14 +193,14 @@ async function send(
 }
 
 /**
- * Calls the backend and returns the parsed JSON body as is. Errors become an
- * ApiError carrying the backend `message`. An expired access token is
- * refreshed before the call, and a 401 triggers one refresh and one retry.
+ * Returns a successful response without reading its body. Errors become an
+ * ApiError carrying the backend `message`. An expired token is refreshed
+ * before the call, and a 401 triggers one refresh and one retry.
  */
-export async function apiRequest<T>(
+export async function apiResponse(
   path: string,
   options: RequestOptions = {},
-): Promise<T> {
+): Promise<Response> {
   const useAuth = options.auth !== false;
   let token = useAuth ? getAccessToken() : undefined;
 
@@ -218,8 +218,8 @@ export async function apiRequest<T>(
     if (res.status === 401) expireSession();
   }
 
-  const body = await parseBody(res);
   if (!res.ok) {
+    const body = await parseBody(res);
     const message =
       body && typeof body === "object" && "message" in body
         ? String((body as { message: unknown }).message)
@@ -243,7 +243,15 @@ export async function apiRequest<T>(
         : [],
     );
   }
-  return body as T;
+  return res;
+}
+
+/** Calls the backend and returns the parsed JSON body as is. */
+export async function apiRequest<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  return (await parseBody(await apiResponse(path, options))) as T;
 }
 
 /** Unwraps the `{ message, data }` envelope. */

@@ -14,6 +14,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { ExecutionNoticeButton } from "@/components/app/execution-notice-button";
 import { HashValue } from "@/components/app/hash-value";
 import { ImageWithLoader } from "@/components/app/image-with-loader";
 import { KeyValueList } from "@/components/app/key-value";
@@ -43,7 +44,7 @@ import {
   refundReasonLabel,
   reservationDeadlineState,
 } from "@/lib/order-book";
-import { isOrderInFlight, orderStatusMeta } from "@/lib/status";
+import { isOrderInFlight, isOrderSettled, orderStatusMeta } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import {
   DvpCheckoutPanel,
@@ -113,6 +114,7 @@ export default function OrderDetailPage() {
 
   const meta = orderStatusMeta(order.statusCode);
   const awaiting = order.statusCode === "AWAITING_PAYMENT";
+  const settled = isOrderSettled(order.statusCode);
   const live =
     isOrderInFlight(order.statusCode) ||
     Boolean(directDepositTxHash || reclaimTxHash);
@@ -155,7 +157,7 @@ export default function OrderDetailPage() {
     : order.statusCode === "PAYMENT_CONFIRMED" ||
         order.statusCode === "DELIVERY_IN_PROGRESS"
       ? "Payment has been recorded. Delivery is being processed; no further payment is required."
-      : order.statusCode === "DELIVERED" || order.statusCode === "CLOSED"
+      : settled
         ? "Your shares have been delivered."
         : order.statusCode === "REFUND_PENDING" ||
             order.statusCode === "REVERSAL_IN_PROGRESS"
@@ -227,6 +229,11 @@ export default function OrderDetailPage() {
         <Panel>
           <PanelHeader
             title="Order progress"
+            actions={
+              settled ? (
+                <ExecutionNoticeButton orderRef={order.orderRef} />
+              ) : null
+            }
             description={
               order.statusCode === "DELIVERY_FAILED" ||
               order.statusCode === "REVERSAL_FAILED"

@@ -144,4 +144,42 @@ describe("orderApi.create", () => {
       quantity: 20,
     });
   });
+
+  describe("orderApi.executionNotice", () => {
+    it("retries with the refreshed token and returns the PDF bytes and attachment name", async () => {
+      const pdf = new Uint8Array([37, 80, 68, 70, 45, 0, 255]);
+      fetchMock
+        .mockResolvedValueOnce(json(401, { message: "expired" }))
+        .mockResolvedValueOnce(
+          json(200, { data: { token: NEW_ACCESS, refreshToken: REFRESH } }),
+        )
+        .mockResolvedValueOnce(
+          new Response(pdf, {
+            headers: {
+              "Content-Type": "application/pdf",
+              "Content-Disposition":
+                'attachment; filename="execution-notice-ISS-1.pdf"',
+            },
+          }),
+        );
+
+      const { blob, filename } = await orderApi.executionNotice("ISS-1");
+      expect(fetchMock.mock.calls[2][0]).toBe(
+        "/api/backend/assets/real-estate/issuance/orders/ISS-1/execution-notice",
+      );
+      expect(fetchMock.mock.calls[2][1]?.headers).toMatchObject({
+        Accept: "application/pdf",
+        Authorization: `Bearer ${NEW_ACCESS}`,
+      });
+      expect(filename).toBe("execution-notice-ISS-1.pdf");
+      expect(new Uint8Array(await blob.arrayBuffer())).toEqual(pdf);
+    });
+
+    it("refuses to download a successful response that is not a PDF", async () => {
+      fetchMock.mockResolvedValueOnce(json(200, { message: "Not a PDF" }));
+      await expect(orderApi.executionNotice("ISS-1")).rejects.toThrow(
+        "The server did not return an execution notice PDF.",
+      );
+    });
+  });
 });

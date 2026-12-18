@@ -2,6 +2,7 @@ import {
   ApiError,
   apiData,
   apiRequest,
+  apiResponse,
   newIdempotencyKey,
   ONCHAIN_TIMEOUT_MS,
 } from "./client";
@@ -227,6 +228,21 @@ export const orderApi = {
       `/assets/real-estate/issuance/orders/${enc(orderRef)}`,
       { timeoutMs: 15_000 },
     ),
+  executionNotice: async (orderRef: string) => {
+    const response = await apiResponse(
+      `/assets/real-estate/issuance/orders/${enc(orderRef)}/execution-notice`,
+      { headers: { Accept: "application/pdf" } },
+    );
+    const contentType = response.headers.get("Content-Type")?.split(";", 1)[0];
+    if (contentType?.trim().toLowerCase() !== "application/pdf") {
+      throw new Error("The server did not return an execution notice PDF.");
+    }
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const filename =
+      /;\s*filename="([a-z0-9_-]+\.pdf)"/i.exec(disposition)?.[1] ??
+      "execution-notice.pdf";
+    return { blob: await response.blob(), filename };
+  },
   /**
    * Euro payment of the order, or null when none was started (404). Test
    * networks only: a simulated SEPA wire converted to EURC by Circle.

@@ -17,6 +17,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useNow } from "@/app/(investor)/_components/use-now";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { ExecutionNoticeButton } from "@/components/app/execution-notice-button";
 import { HashValue } from "@/components/app/hash-value";
 import { ImageWithLoader } from "@/components/app/image-with-loader";
 import { KeyValueList } from "@/components/app/key-value";
@@ -61,7 +62,12 @@ import {
   reservationDeadlineState,
 } from "@/lib/order-book";
 import { countryName } from "@/lib/reference";
-import { isOrderInFlight, orderStatusMeta, orderTimeline } from "@/lib/status";
+import {
+  isOrderInFlight,
+  isOrderSettled,
+  orderStatusMeta,
+  orderTimeline,
+} from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { StepTimeline } from "../../_components/step-timeline";
 import {
@@ -317,6 +323,8 @@ function OrderDetail({
                   </span>
                   Live
                 </span>
+              ) : isOrderSettled(order.statusCode) ? (
+                <ExecutionNoticeButton orderRef={order.orderRef} />
               ) : null
             }
           />

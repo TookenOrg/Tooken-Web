@@ -554,6 +554,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assets/real-estate/issuance/orders/{orderRef}/execution-notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download an execution notice
+         * @description Generates an English PDF for a DELIVERED or CLOSED primary-market order.
+         *     Investors can only access their own orders. Managers and admins can access any order.
+         */
+        get: operations["fetchIssuanceOrderExecutionNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assets/real-estate/issuance/orders/{orderRef}/confirm-payment": {
         parameters: {
             query?: never;
@@ -4117,6 +4138,69 @@ export interface operations {
                 };
             };
             /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+        };
+    };
+    fetchIssuanceOrderExecutionNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderRef: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Execution notice PDF */
+            200: {
+                headers: {
+                    /**
+                     * @description Attachment with the execution notice filename
+                     * @example attachment; filename="execution-notice-ISS-20261218-BWJB8V.pdf"
+                     */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Order not found, or owned by another investor */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Order is not executed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Unable to generate the execution notice */
             500: {
                 headers: {
                     [name: string]: unknown;

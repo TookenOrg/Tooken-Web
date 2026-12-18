@@ -5,6 +5,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api/client";
@@ -32,6 +33,8 @@ const state = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   useParams: () => ({ orderRef: "ORD-1001" }),
 }));
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 vi.mock("@/lib/auth/session-context", () => ({
   useSession: () => ({
@@ -160,6 +163,7 @@ describe("OrderDetailPage balanced layout", () => {
   afterEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("pairs Amount breakdown with On-chain delivery on the left and Offering with Record on the right", () => {
@@ -171,6 +175,9 @@ describe("OrderDetailPage balanced layout", () => {
     expect(
       screen.getByText("Your shares have been delivered."),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Download execution notice (PDF)" }),
+    ).toBeEnabled();
 
     const amountHeading = screen.getByRole("heading", {
       name: "Amount breakdown",
@@ -222,6 +229,9 @@ describe("OrderDetailPage balanced layout", () => {
     expect(
       screen.getAllByText(/payment currency is unavailable/i).length,
     ).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole("button", { name: "Download execution notice (PDF)" }),
+    ).not.toBeInTheDocument();
 
     clock.now = Date.parse("2026-01-01T10:20:00Z");
     state.order.data = {
@@ -257,6 +267,91 @@ describe("OrderDetailPage balanced layout", () => {
         /Automatic delivery encountered a technical obstacle/,
       ),
     ).toHaveLength(1);
+  });
+
+  it("generates a PDF on demand for a closed order and downloads it with the attachment name", async () => {
+    state.order.data = { ...baseOrder, statusCode: "CLOSED" };
+    let respond: (response: Response) => void = () => {};
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          respond = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const createObjectURL = vi.fn(() => "blob:execution-notice");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL = createObjectURL;
+        static revokeObjectURL = revokeObjectURL;
+      },
+    );
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        expect(this.download).toBe("execution-notice-ORD-1001.pdf");
+        expect(this.href).toBe("blob:execution-notice");
+      });
+
+    renderPage();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Download execution notice (PDF)" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Generating PDF…" }),
+    ).toBeDisabled();
+    respond(
+      new Response("%PDF-1.4", {
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition":
+            'attachment; filename="execution-notice-ORD-1001.pdf"',
+        },
+      }),
+    );
+
+    await waitFor(() => {
+      expect(click).toHaveBeenCalledOnce();
+      expect(
+        screen.getByRole("button", { name: "Download execution notice (PDF)" }),
+      ).toBeEnabled();
+    });
+    expect(createObjectURL).toHaveBeenCalledWith(
+      expect.objectContaining({ size: 8, type: "application/pdf" }),
+    );
+    await waitFor(
+      () =>
+        expect(revokeObjectURL).toHaveBeenCalledWith("blob:execution-notice"),
+      { timeout: 2000 },
+    );
+  });
+
+  it("shows the backend error and allows another attempt when the notice is unavailable", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({ message: "Order is not executed" }, { status: 409 }),
+      ),
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click");
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Download execution notice (PDF)" }),
+    );
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        "Could not download the execution notice",
+        { description: "Order is not executed" },
+      );
+      expect(
+        screen.getByRole("button", { name: "Download execution notice (PDF)" }),
+      ).toBeEnabled();
+    });
+    expect(click).not.toHaveBeenCalled();
   });
 
   it("offers investor cancellation only while unpaid and refetches on 409 conflict", async () => {
