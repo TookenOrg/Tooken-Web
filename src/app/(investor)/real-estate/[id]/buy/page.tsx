@@ -9,6 +9,7 @@ import {
   Minus,
   Plus,
   ShieldAlert,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -69,7 +70,7 @@ import {
   investmentShareBounds,
   maxSubscribable,
 } from "@/lib/portfolio";
-import { canInvest, isOrderSettled } from "@/lib/status";
+import { canInvest, isOrderSettled, orderTimeline } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import {
   DvpCheckoutPanel,
@@ -559,6 +560,11 @@ function SubscriptionFlow({
       ? undefined
       : orderQuery.data;
   const settled = isOrderSettled(placed?.statusCode);
+  // Same rule as the order page stepper: an expired, cancelled or failed
+  // order interrupts the flow instead of leaving it pending.
+  const interrupted = orderTimeline(placed?.statusCode).some(
+    (s) => s.state === "failed",
+  );
 
   const resumeLegacy = () => {
     if (!legacyIntent || intent?.submitted) return;
@@ -738,6 +744,7 @@ function SubscriptionFlow({
         {STEPS.map((s, i) => {
           const isCompleted =
             i < stepIndex || (i === stepIndex && step === "done" && settled);
+          const isFailed = i === stepIndex && step === "done" && interrupted;
           return (
             <li
               key={s.key}
@@ -757,24 +764,39 @@ function SubscriptionFlow({
                 className={cn(
                   "flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular",
                   isCompleted && "bg-emerald-500 text-white",
-                  i === stepIndex && !isCompleted && "bg-ink text-white",
+                  isFailed && "border border-red-500 bg-red-50 text-red-600",
+                  i === stepIndex &&
+                    !isCompleted &&
+                    !isFailed &&
+                    "bg-ink text-white",
                   i > stepIndex && "bg-muted text-muted-foreground",
                 )}
               >
-                {isCompleted ? <CheckCircle2 className="size-3.5" /> : i + 1}
+                {isCompleted ? (
+                  <CheckCircle2 className="size-3.5" />
+                ) : isFailed ? (
+                  <X className="size-3.5" aria-hidden />
+                ) : (
+                  i + 1
+                )}
               </span>
               <span
                 className={cn(
                   i === stepIndex ? "inline" : "hidden sm:inline",
                   isCompleted
                     ? "font-medium text-emerald-700"
-                    : i === stepIndex
-                      ? "font-medium text-ink"
-                      : "text-muted-foreground",
+                    : isFailed
+                      ? "font-medium text-red-700"
+                      : i === stepIndex
+                        ? "font-medium text-ink"
+                        : "text-muted-foreground",
                 )}
               >
                 {s.label}
               </span>
+              {isFailed ? (
+                <span className="text-xs text-red-600">Interrupted</span>
+              ) : null}
             </li>
           );
         })}

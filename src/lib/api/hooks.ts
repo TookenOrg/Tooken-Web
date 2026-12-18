@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { useSession } from "@/lib/auth/session-context";
 import { isFiatPaymentFinished } from "@/lib/fiat-payment";
-import { isOrderInFlight } from "@/lib/status";
+import { orderPollInterval } from "@/lib/status";
 import {
   contractApi,
   healthApi,
@@ -190,14 +190,26 @@ export function useDeleteIssuer() {
 
 // --- Orders ----------------------------------------------------------------
 
-/** Lists orders; polls while one of them is still moving on its own. */
+/** Lists orders; polls at the shortest delay any order needs. */
 export function useOrders(enabled = true) {
   return useQuery({
     queryKey: queryKeys.orders,
     queryFn: orderApi.list,
     enabled,
-    refetchInterval: (q) =>
-      q.state.data?.some((o) => isOrderInFlight(o.statusCode)) ? 4000 : false,
+    refetchInterval: (q) => {
+      const now = Date.now();
+      let minInterval: number | false = false;
+      for (const order of q.state.data ?? []) {
+        const interval = orderPollInterval(order, 4000, now);
+        if (
+          interval !== false &&
+          (minInterval === false || interval < minInterval)
+        ) {
+          minInterval = interval;
+        }
+      }
+      return minInterval;
+    },
   });
 }
 
@@ -212,10 +224,10 @@ export function useOrder(
     queryFn: () => orderApi.get(orderRef as string),
     enabled: !!orderRef,
     refetchInterval: (q) => {
-      const code = q.state.data?.statusCode;
-      if (!code) return forcePoll ? 2500 : false;
-      if (forcePoll && code === "AWAITING_PAYMENT") return 2500;
-      return isOrderInFlight(code) ? 2500 : false;
+      const order = q.state.data;
+      if (!order?.statusCode) return forcePoll ? 2500 : false;
+      if (forcePoll && order.statusCode === "AWAITING_PAYMENT") return 2500;
+      return orderPollInterval(order, 2500);
     },
   });
 }

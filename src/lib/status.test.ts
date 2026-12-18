@@ -3,6 +3,7 @@ import {
   canInvest,
   isOrderInFlight,
   isOrderSettled,
+  orderPollInterval,
   orderStatusMeta,
   orderTimeline,
 } from "./status";
@@ -58,6 +59,66 @@ describe("order status helpers", () => {
 
   it("falls back to a neutral label for unknown codes", () => {
     expect(orderStatusMeta("SOMETHING_NEW").tone).toBe("neutral");
+  });
+});
+
+describe("orderPollInterval", () => {
+  const reservationExpiresAt = "2026-12-18T07:54:06.923Z";
+  const deadline = Date.parse(reservationExpiresAt);
+
+  it.each([
+    ["stops for closed orders", { statusCode: "CLOSED" }, -60_000, 2500, false],
+    ["stops for expired orders", { statusCode: "EXPIRED" }, 5000, 2500, false],
+    ["slows down unpaid orders", {}, -600_000, 2500, 30_000],
+    ["targets the grace deadline", {}, -16_500, 2500, 18_000],
+    ["waits past the expiry", {}, -1000, 2500, 2500],
+    ["slows down once grace has passed", {}, 2000, 2500, 30_000],
+    ["enforces the minimum delay", {}, 1000, 2500, 1000],
+    [
+      "slows down with an invalid expiry",
+      { reservationExpiresAt: "invalid" },
+      0,
+      2500,
+      30_000,
+    ],
+    [
+      "stays fast with a provider",
+      { paymentProvider: "CIRCLE" },
+      -600_000,
+      2500,
+      2500,
+    ],
+    [
+      "stays fast with a tx hash",
+      { paymentTxHash: "0xabc" },
+      -600_000,
+      4000,
+      4000,
+    ],
+    [
+      "stays fast after payment confirmation",
+      { statusCode: "PAYMENT_CONFIRMED" },
+      -600_000,
+      4000,
+      4000,
+    ],
+    [
+      "stays fast for pending refunds",
+      { statusCode: "REFUND_PENDING" },
+      3_600_000,
+      2500,
+      2500,
+    ],
+  ] as const)("%s", (_name, overrides, offsetMs, fastMs, expected) => {
+    const order = {
+      statusCode: "AWAITING_PAYMENT" as const,
+      reservationExpiresAt,
+      ...overrides,
+    };
+
+    expect(orderPollInterval(order, fastMs, deadline + offsetMs)).toBe(
+      expected,
+    );
   });
 });
 

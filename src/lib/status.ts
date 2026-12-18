@@ -1,4 +1,8 @@
-import type { KycStatus, OrderStatusCode } from "@/lib/api/types";
+import type {
+  IssuanceOrder,
+  KycStatus,
+  OrderStatusCode,
+} from "@/lib/api/types";
 
 export type Tone = "neutral" | "info" | "warning" | "success" | "danger";
 
@@ -105,6 +109,33 @@ const ACTIVE_SETTLEMENT_POLLING: ReadonlySet<string> = new Set([
 
 export function isOrderInFlight(code: string | undefined | null): boolean {
   return !!code && IN_FLIGHT.has(code);
+}
+
+const IDLE_AWAITING_POLL_MS = 30_000;
+const EXPIRY_GRACE_MS = 1_500;
+const MIN_POLL_MS = 1_000;
+
+/** Polling delay for one order, or false when it no longer needs polling. */
+export function orderPollInterval(
+  order: Pick<
+    IssuanceOrder,
+    "statusCode" | "paymentProvider" | "paymentTxHash" | "reservationExpiresAt"
+  >,
+  fastMs: number,
+  now = Date.now(),
+): number | false {
+  if (!isOrderInFlight(order.statusCode)) return false;
+  const isAwaitingWithoutPayment =
+    order.statusCode === "AWAITING_PAYMENT" &&
+    !order.paymentProvider &&
+    !order.paymentTxHash;
+  if (!isAwaitingWithoutPayment) return fastMs;
+
+  const remainingMs =
+    Date.parse(order.reservationExpiresAt) + EXPIRY_GRACE_MS - now;
+  if (Number.isNaN(remainingMs) || remainingMs <= 0)
+    return IDLE_AWAITING_POLL_MS;
+  return Math.min(IDLE_AWAITING_POLL_MS, Math.max(MIN_POLL_MS, remainingMs));
 }
 
 export function isOrderActivelySettling(

@@ -359,3 +359,21 @@ it("marks the Confirmation step green once the order is settled", async () => {
   expect(settledConfirmationBadge).toHaveClass("bg-emerald-500");
   expect(settledConfirmationLabel).toHaveClass("text-emerald-700");
 });
+
+it("marks the Confirmation step red and interrupted once the order expires", async () => {
+  saveOrderIntent(7, 1, {
+    key: "d0b1c2d3-e4f5-4678-9012-abcdefabcdef",
+    quantity: 2,
+    submitted: true,
+    orderRef: order.orderRef,
+  });
+  state.liveOrder = { ...order, statusCode: "EXPIRED" };
+
+  renderPage();
+  expect(await screen.findByText("Order recorded")).toBeInTheDocument();
+
+  const label = screen.getByText("Confirmation");
+  expect(label.previousElementSibling).toHaveClass("bg-red-50");
+  expect(label).toHaveClass("text-red-700");
+  expect(screen.getByText("Interrupted")).toBeInTheDocument();
+});
