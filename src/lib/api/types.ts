@@ -31,6 +31,26 @@ export type IssuanceOrder = Schemas["IssuanceOrder"];
 export type IssuanceOrderFee = Schemas["IssuanceOrderFee"];
 export type OrderStatusCode = Schemas["IssuanceOrderStatusCode"];
 export type CreateIssuanceOrderRequest = Schemas["CreateIssuanceOrderRequest"];
+export type IssuanceOrderPaymentQuote = Schemas["IssuanceOrderPaymentQuote"];
+export type IssuanceOrderPaymentToken = Schemas["IssuanceOrderPaymentToken"];
+export type IssuanceOrderEscrowQuote = Schemas["IssuanceOrderEscrowQuote"];
+export type IssuanceOrderEip3009Authorization =
+  Schemas["IssuanceOrderEip3009Authorization"];
+export type SubmitIssuanceOrderAuthorizationRequest =
+  Schemas["SubmitIssuanceOrderAuthorizationRequest"];
+export type SubmitIssuanceOrderAuthorizationData =
+  Schemas["SubmitIssuanceOrderAuthorizationData"];
+export type IssuanceOrderFiatPayment = Schemas["IssuanceOrderFiatPayment"];
+export type IssuanceOrderFiatPaymentStep =
+  Schemas["IssuanceOrderFiatPaymentStep"];
+export type RefundIssuanceOrderRequest = Schemas["RefundIssuanceOrderRequest"];
+export type RefundReason = RefundIssuanceOrderRequest["reason"];
+
+export type UserWalletStatus = Schemas["UserWalletStatus"];
+export type UserWalletChallengeRequest = Schemas["UserWalletChallengeRequest"];
+export type UserWalletChallengeResponse =
+  Schemas["UserWalletChallengeResponse"];
+export type UserWalletLinkRequest = Schemas["UserWalletLinkRequest"];
 
 export type KycVerification = Schemas["KycVerification"];
 export type KycVerificationRequest = Schemas["KycVerificationRequest"];
@@ -38,6 +58,8 @@ export type KycOnChainSyncResponse = Schemas["KycOnChainSyncResponse"];
 export type KycOnChainStatus = Schemas["KycOnChainStatus"];
 
 export type TrexSuiteInfos = Schemas["TrexSuiteInfos"];
+export type PlatformContracts = Schemas["PlatformContracts"];
+export type PlatformToken = Schemas["PlatformToken"];
 export type ContractDetails = Schemas["ContractDetails"];
 export type TxHashName = Schemas["TxHashName"];
 export type IdentityInfos = Schemas["IdentityInfos"];
@@ -46,6 +68,7 @@ export type CreateIdentityRequest = Schemas["CreateIdentityRequest"];
 export type AddClaimRequest = Schemas["AddClaimRequest"];
 export type CreateTokenRequest = Schemas["CreateTokenRequest"];
 export type BurnTokenRequest = Schemas["BurnTokenRequest"];
+export type DeployDvPEscrowRequest = Schemas["DeployDvPEscrowRequest"];
 
 export type HealthResponse = { status: string; version?: string };
 

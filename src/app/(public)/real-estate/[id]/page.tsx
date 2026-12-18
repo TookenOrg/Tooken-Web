@@ -17,6 +17,7 @@ import {
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { OfferingWalletReadiness } from "@/app/(investor)/_components/investor-wallet-panel";
 import { FavoriteButton } from "@/components/app/favorite-button";
 import { HashValue } from "@/components/app/hash-value";
 import { ImageWithLoader } from "@/components/app/image-with-loader";
@@ -399,14 +400,23 @@ function InvestCard({
     );
   } else {
     action = (
-      <Button
-        asChild
-        className="h-11 w-full bg-brand text-brand-foreground hover:bg-brand-light"
-      >
-        <Link href={buyHref}>
-          Invest <ArrowRight />
-        </Link>
-      </Button>
+      <>
+        <Button
+          asChild
+          className="h-11 w-full bg-brand text-brand-foreground hover:bg-brand-light"
+        >
+          <Link href={buyHref}>
+            Invest <ArrowRight />
+          </Link>
+        </Button>
+        {session.user ? (
+          <OfferingWalletReadiness
+            user={session.user}
+            refreshUser={session.refreshUser}
+            currencyCode={currency}
+          />
+        ) : null}
+      </>
     );
   }
 

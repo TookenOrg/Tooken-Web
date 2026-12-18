@@ -28,6 +28,7 @@ const state = vi.hoisted(() => ({
     configureAuthority: vi.fn(),
     deployTrexFactory: vi.fn(),
     deploySuite: vi.fn(),
+    deployDvPEscrow: vi.fn(),
   },
   contract: {
     createIdentity: vi.fn(),
@@ -103,13 +104,13 @@ beforeEach(() => {
 });
 
 describe("blockchain platform", () => {
-  it("keeps the existing ADMIN-only route decision", () => {
+  it("allows MANAGER and ADMIN staff to access platform initialization while redirecting USER and guests", () => {
     expect(
       decideRoute("/admin/platform", { authenticated: true, role: "ADMIN" }),
     ).toEqual({ type: "next" });
     expect(
       decideRoute("/admin/platform", { authenticated: true, role: "MANAGER" }),
-    ).toEqual({ type: "redirect", to: "/admin" });
+    ).toEqual({ type: "next" });
     expect(
       decideRoute("/admin/platform", { authenticated: true, role: "USER" }),
     ).toEqual({ type: "redirect", to: "/dashboard" });

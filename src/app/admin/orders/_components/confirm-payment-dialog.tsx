@@ -33,6 +33,7 @@ export function ConfirmPaymentDialog({
   const available =
     !!order &&
     order.statusCode === "AWAITING_PAYMENT" &&
+    !order.paymentProvider &&
     hasPaymentCurrency(order) &&
     reservationDeadlineState(order.reservationExpiresAt, now) === "active";
 
@@ -41,7 +42,7 @@ export function ConfirmPaymentDialog({
       onOpenChange(false);
       toast.error("Payment confirmation unavailable", {
         description:
-          "The order status, reservation deadline or currency could not be verified.",
+          "The order status, payment rail, reservation deadline or currency could not be verified.",
       });
     }
   }, [open, available, confirm.isPending, onOpenChange]);
@@ -50,6 +51,7 @@ export function ConfirmPaymentDialog({
     if (
       !order ||
       order.statusCode !== "AWAITING_PAYMENT" ||
+      !!order.paymentProvider ||
       !hasPaymentCurrency(order) ||
       reservationDeadlineState(order.reservationExpiresAt) !== "active"
     ) {

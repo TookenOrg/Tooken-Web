@@ -7,33 +7,39 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import {
-  type ExplorerKind,
-  sepoliaExplorerUrl,
-  shortenHash,
-} from "@/lib/format";
+import { type ExplorerKind, shortenHash } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import {
+  getExplorerName,
+  getExplorerUrl,
+  resolveExplorerChainId,
+} from "@/lib/web3/explorer";
 
-/** Shortened address or transaction hash with a Sepolia link and copy button. */
+/** Shortened address or transaction hash with a BaseScan link when the chain is known and a copy button. */
 export function HashValue({
   value,
   size = 6,
   className,
   full,
   explorerKind,
+  chainId,
 }: {
   value: string | null | undefined;
   size?: number;
   className?: string;
   full?: boolean;
   explorerKind?: ExplorerKind;
+  chainId?: number | null;
 }) {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">(
     "idle",
   );
   if (!value) return <span className="text-muted-foreground">—</span>;
 
-  const explorerUrl = sepoliaExplorerUrl(value, explorerKind);
+  const resolvedChainId =
+    chainId !== undefined ? chainId : resolveExplorerChainId();
+  const explorerUrl = getExplorerUrl(resolvedChainId, value, explorerKind);
+  const explorerName = getExplorerName(resolvedChainId);
   const display = full ? value : shortenHash(value, size);
 
   const copy = async () => {
@@ -76,7 +82,9 @@ export function HashValue({
           )}
         </TooltipTrigger>
         <TooltipContent className="max-w-none font-mono text-xs">
-          {explorerUrl ? `${value} · View on Sepolia` : value}
+          {explorerUrl
+            ? `${value} · View on ${explorerName ?? "explorer"}`
+            : value}
         </TooltipContent>
       </Tooltip>
       <button

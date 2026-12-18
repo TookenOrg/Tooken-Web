@@ -27,6 +27,7 @@ import type { RegistryVerdict } from "@/lib/kyc-review";
 import { COUNTRIES } from "@/lib/reference";
 import { kycStatusMeta } from "@/lib/status";
 import { cn } from "@/lib/utils";
+import { InvestorWalletPanel } from "../_components/investor-wallet-panel";
 import {
   useInvestorVerification,
   VerificationSummary,
@@ -188,6 +189,7 @@ function VerificationContent({
           verification={verification}
           refreshUser={refreshUser}
         />
+        <InvestorWalletPanel user={user} refreshUser={refreshUser} />
         {inProgress ? (
           <p className="text-xs text-muted-foreground">
             Account and registry statuses are checked every 5 seconds.

@@ -38,6 +38,7 @@ const DEFAULT_MESSAGES: Record<number, string> = {
   401: "Your session has expired. Please sign in again.",
   403: "You are not allowed to perform this operation.",
   404: "The requested resource was not found.",
+  408: "The request timed out while waiting for the server. Check the latest status before retrying.",
   409: "The operation conflicts with the current state.",
   422: "The request could not be processed.",
   429: "Too many requests. Please retry in a moment.",
@@ -56,6 +57,9 @@ export function errorMessage(error: unknown): string {
   return "Unexpected error.";
 }
 
+export const DEFAULT_TIMEOUT_MS = 20_000;
+export const ONCHAIN_TIMEOUT_MS = 120_000;
+
 export type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
@@ -64,6 +68,8 @@ export type RequestOptions = {
   /** Attach the bearer token. Defaults to true; anonymous calls stay valid. */
   auth?: boolean;
   signal?: AbortSignal;
+  /** Request timeout in milliseconds (defaults to 20s; use 120s for on-chain mining routes). */
+  timeoutMs?: number;
 };
 
 function buildUrl(path: string, query?: RequestOptions["query"]): string {
@@ -141,18 +147,48 @@ async function send(
   };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
+
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer =
+    timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : undefined;
+
+  const onCallerAbort = () => controller.abort();
+  if (options.signal) {
+    if (options.signal.aborted) {
+      if (timer) clearTimeout(timer);
+      controller.abort();
+    } else {
+      options.signal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+  }
+
   try {
     return await fetch(buildUrl(path, options.query), {
       method: options.method ?? "GET",
       headers,
       body:
         options.body === undefined ? undefined : JSON.stringify(options.body),
-      signal: options.signal,
+      signal: controller.signal,
       cache: "no-store",
     });
   } catch (error) {
-    if ((error as Error)?.name === "AbortError") throw error;
+    if (timedOut) {
+      throw new ApiError(408, defaultMessage(408));
+    }
+    if (options.signal?.aborted || (error as Error)?.name === "AbortError") {
+      throw error;
+    }
     throw new ApiError(0, defaultMessage(0));
+  } finally {
+    if (timer) clearTimeout(timer);
+    options.signal?.removeEventListener("abort", onCallerAbort);
   }
 }
 

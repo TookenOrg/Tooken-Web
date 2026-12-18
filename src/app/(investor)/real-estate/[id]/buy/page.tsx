@@ -9,6 +9,7 @@ import {
   Minus,
   Plus,
   ShieldAlert,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -41,7 +42,7 @@ import {
   useOrders,
   useRealEstate,
 } from "@/lib/api/hooks";
-import type { RealEstate } from "@/lib/api/types";
+import type { RealEstate, User } from "@/lib/api/types";
 import { useSession } from "@/lib/auth/session-context";
 import {
   addDecimal,
@@ -69,9 +70,13 @@ import {
   investmentShareBounds,
   maxSubscribable,
 } from "@/lib/portfolio";
-import { canInvest } from "@/lib/status";
+import { canInvest, isOrderSettled, orderTimeline } from "@/lib/status";
 import { cn } from "@/lib/utils";
-import { OrderPaymentSection } from "../../../_components/order-payment-section";
+import {
+  DvpCheckoutPanel,
+  DvpSettlementTracker,
+} from "../../../_components/dvp-checkout-panel";
+import { OrderPaymentOptions } from "../../../_components/order-payment-options";
 
 type Step = "amount" | "review" | "done";
 
@@ -112,7 +117,7 @@ export default function BuyPage() {
   const params = useParams<{ id: string }>();
   const estateId = Number(params.id);
   const valid = Number.isInteger(estateId) && estateId > 0;
-  const { user, userLoading, isInvestor } = useSession();
+  const { user, userLoading, isInvestor, refreshUser } = useSession();
   const estate = useRealEstate(valid ? estateId : undefined);
   const orders = useOrders(isInvestor);
 
@@ -275,7 +280,9 @@ export default function BuyPage() {
       estate={e}
       crumbs={crumbs}
       committed={committedShares(orders.data, estateId)}
+      user={user}
       userId={user.id}
+      refreshUser={refreshUser}
       detailsAvailable={!estate.isError && !orders.isError}
       retryDetails={() => {
         if (estate.isError) estate.refetch();
@@ -325,14 +332,18 @@ function SubscriptionFlow({
   estate,
   crumbs,
   committed,
+  user,
   userId,
+  refreshUser,
   detailsAvailable,
   retryDetails,
 }: {
   estate: RealEstate;
   crumbs: { label: string; href?: string }[];
   committed: number;
+  user: User;
   userId: number;
+  refreshUser?: () => Promise<unknown>;
   detailsAvailable: boolean;
   retryDetails: () => void;
 }) {
@@ -373,11 +384,16 @@ function SubscriptionFlow({
   const [storageMessage, setStorageMessage] = useState<string | null>(null);
   const [orderRef, setOrderRef] = useState<string>();
   const [checkedOrderRef, setCheckedOrderRef] = useState<string>();
+  const [directDepositTxHash, setDirectDepositTxHash] = useState<string | null>(
+    null,
+  );
   const stepHeadingRef = useRef<HTMLSpanElement>(null);
   const doneHeadingRef = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef<Step>("amount");
   const create = useCreateOrder();
-  const orderQuery = useOrder(orderRef);
+  const orderQuery = useOrder(orderRef, {
+    forcePoll: Boolean(directDepositTxHash),
+  });
 
   const title = estate.title ?? `Offering #${estate.id}`;
   const pendingIntent = !!intent?.submitted && !intent.orderRef;
@@ -543,6 +559,12 @@ function SubscriptionFlow({
     orderQuery.isError || checkedOrderRef !== orderRef
       ? undefined
       : orderQuery.data;
+  const settled = isOrderSettled(placed?.statusCode);
+  // Same rule as the order page stepper: an expired, cancelled or failed
+  // order interrupts the flow instead of leaving it pending.
+  const interrupted = orderTimeline(placed?.statusCode).some(
+    (s) => s.state === "failed",
+  );
 
   const resumeLegacy = () => {
     if (!legacyIntent || intent?.submitted) return;
@@ -591,6 +613,7 @@ function SubscriptionFlow({
     setStorageMessage(null);
     setIntent(null);
     setOrderRef(undefined);
+    setDirectDepositTxHash(null);
     setQty(minQty);
     setAmountMode("shares");
     setRawBudget("");
@@ -718,37 +741,65 @@ function SubscriptionFlow({
       ) : null}
 
       <ol className="mb-6 flex items-center gap-2 text-sm" aria-label="Steps">
-        {STEPS.map((s, i) => (
-          <li
-            key={s.key}
-            className="flex items-center gap-2"
-            aria-current={i === stepIndex ? "step" : undefined}
-          >
-            {i > 0 ? (
-              <span className="h-px w-6 bg-border sm:w-12" aria-hidden />
-            ) : null}
-            <span
-              className={cn(
-                "flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular",
-                i < stepIndex && "bg-emerald-500 text-white",
-                i === stepIndex && "bg-ink text-white",
-                i > stepIndex && "bg-muted text-muted-foreground",
-              )}
+        {STEPS.map((s, i) => {
+          const isCompleted =
+            i < stepIndex || (i === stepIndex && step === "done" && settled);
+          const isFailed = i === stepIndex && step === "done" && interrupted;
+          return (
+            <li
+              key={s.key}
+              className="flex items-center gap-2"
+              aria-current={i === stepIndex ? "step" : undefined}
             >
-              {i < stepIndex ? <CheckCircle2 className="size-3.5" /> : i + 1}
-            </span>
-            <span
-              className={cn(
-                i === stepIndex ? "inline" : "hidden sm:inline",
-                i === stepIndex
-                  ? "font-medium text-ink"
-                  : "text-muted-foreground",
-              )}
-            >
-              {s.label}
-            </span>
-          </li>
-        ))}
+              {i > 0 ? (
+                <span
+                  className={cn(
+                    "h-px w-6 sm:w-12",
+                    isCompleted ? "bg-emerald-500" : "bg-border",
+                  )}
+                  aria-hidden
+                />
+              ) : null}
+              <span
+                className={cn(
+                  "flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular",
+                  isCompleted && "bg-emerald-500 text-white",
+                  isFailed && "border border-red-500 bg-red-50 text-red-600",
+                  i === stepIndex &&
+                    !isCompleted &&
+                    !isFailed &&
+                    "bg-ink text-white",
+                  i > stepIndex && "bg-muted text-muted-foreground",
+                )}
+              >
+                {isCompleted ? (
+                  <CheckCircle2 className="size-3.5" />
+                ) : isFailed ? (
+                  <X className="size-3.5" aria-hidden />
+                ) : (
+                  i + 1
+                )}
+              </span>
+              <span
+                className={cn(
+                  i === stepIndex ? "inline" : "hidden sm:inline",
+                  isCompleted
+                    ? "font-medium text-emerald-700"
+                    : isFailed
+                      ? "font-medium text-red-700"
+                      : i === stepIndex
+                        ? "font-medium text-ink"
+                        : "text-muted-foreground",
+                )}
+              >
+                {s.label}
+              </span>
+              {isFailed ? (
+                <span className="text-xs text-red-600">Interrupted</span>
+              ) : null}
+            </li>
+          );
+        })}
       </ol>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -1096,7 +1147,10 @@ function SubscriptionFlow({
                             ),
                           },
                         ]),
-                    { label: "Settlement", value: "Bank transfer" },
+                    {
+                      label: "Settlement",
+                      value: "Payment method chosen after you place the order",
+                    },
                   ]}
                 />
 
@@ -1238,7 +1292,25 @@ function SubscriptionFlow({
                 </Panel>
               ) : placed ? (
                 <>
-                  <OrderPaymentSection order={placed} />
+                  <DvpSettlementTracker
+                    order={placed}
+                    directDepositTxHash={directDepositTxHash}
+                  />
+                  <OrderPaymentOptions
+                    order={placed}
+                    onchainCheckout={
+                      <DvpCheckoutPanel
+                        order={placed}
+                        user={user}
+                        refreshUser={refreshUser}
+                        onOrderRefresh={() => void orderQuery.refetch()}
+                        onDirectDepositMined={(tx) =>
+                          setDirectDepositTxHash(tx)
+                        }
+                        onCreateNewOrder={startAnother}
+                      />
+                    }
+                  />
 
                   <Panel>
                     <PanelHeader title="Order total" />

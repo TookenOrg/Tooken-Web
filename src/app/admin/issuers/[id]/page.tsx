@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { AssetCell } from "@/app/admin/assets/_components/asset-cell";
 import { useAssetDetails } from "@/app/admin/assets/_components/use-asset-details";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { HashValue } from "@/components/app/hash-value";
 import { KeyValueList } from "@/components/app/key-value";
 import { PageHeader } from "@/components/app/page-header";
 import { Panel, PanelBody, PanelHeader } from "@/components/app/panel";
@@ -242,6 +243,10 @@ export default function IssuerDetailPage() {
                       value: i.registration_number || "—",
                     },
                     { label: "LEI", value: i.lei_code || "—", mono: true },
+                    {
+                      label: "Default payout wallet",
+                      value: <HashValue value={i.wallet_address} />,
+                    },
                   ]}
                 />
               ) : (

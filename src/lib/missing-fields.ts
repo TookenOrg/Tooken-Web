@@ -20,6 +20,9 @@ const FIELD_LABELS: Record<string, string> = {
   "configuration.mgmt_fee_rate": "Management fee",
   "configuration.exit_fee_rate": "Exit fee",
   "configuration.compartment_ref": "Compartment reference",
+  "configuration.payout_wallet_address": "Compartment payout wallet",
+  "configuration.effective_payout_wallet_address": "Effective payout wallet",
+  wallet_address: "Default payout wallet",
   registration_number: "Registration number",
 };
 

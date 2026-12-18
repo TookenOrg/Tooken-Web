@@ -4,6 +4,7 @@ import { Landmark, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { HashValue } from "@/components/app/hash-value";
 import { PageHeader } from "@/components/app/page-header";
 import { Panel } from "@/components/app/panel";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/app/states";
@@ -75,6 +76,7 @@ export default function IssuersPage() {
             i.legal_form,
             i.registration_number,
             i.lei_code,
+            i.wallet_address,
             i.country_code,
             countryName(i.country_code),
           ]
@@ -222,6 +224,7 @@ export default function IssuersPage() {
                     <TableHead>Legal form</TableHead>
                     <TableHead>Jurisdiction</TableHead>
                     <TableHead>Registration no.</TableHead>
+                    <TableHead>Payout wallet</TableHead>
                     <TableHead className="text-right">Assets</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="pr-5">Created</TableHead>
@@ -256,6 +259,9 @@ export default function IssuersPage() {
                             —
                           </span>
                         )}
+                      </TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <HashValue value={i.wallet_address} />
                       </TableCell>
                       <TableCell className="text-right tabular">
                         {i.real_estate_count ?? "—"}

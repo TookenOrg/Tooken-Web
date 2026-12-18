@@ -13,6 +13,7 @@ import type { User } from "@/lib/api/types";
 import { useSession } from "@/lib/auth/session-context";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { countryName } from "@/lib/reference";
+import { InvestorWalletPanel } from "../_components/investor-wallet-panel";
 import {
   useInvestorVerification,
   VerificationSummary,
@@ -174,11 +175,14 @@ function InvestorProfileSummary({
   }, [inProgress, refreshUser]);
 
   return (
-    <VerificationSummary
-      user={user}
-      verification={verification}
-      refreshUser={refreshUser}
-      profile
-    />
+    <>
+      <VerificationSummary
+        user={user}
+        verification={verification}
+        refreshUser={refreshUser}
+        profile
+      />
+      <InvestorWalletPanel user={user} refreshUser={refreshUser} />
+    </>
   );
 }

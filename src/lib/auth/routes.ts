@@ -17,7 +17,6 @@ const STAFF: RegExp[] = [/^\/admin(\/|$)/];
 /** Back-office pages reserved to ADMIN. */
 const ADMIN_ONLY: RegExp[] = [
   /^\/admin\/compliance(\/|$)/,
-  /^\/admin\/platform(\/|$)/,
   /^\/admin\/users(\/|$)/,
 ];
 

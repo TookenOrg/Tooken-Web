@@ -6,7 +6,14 @@ import { ReservationCountdown } from "./reservation-countdown";
 import { SettlementInstructions } from "./settlement-instructions";
 import { useNow } from "./use-now";
 
-export function OrderPaymentSection({ order }: { order: IssuanceOrder }) {
+export function OrderPaymentSection({
+  order,
+  showCountdown = true,
+}: {
+  order: IssuanceOrder;
+  /** False when the page already shows the reservation countdown. */
+  showCountdown?: boolean;
+}) {
   const awaiting = order.statusCode === "AWAITING_PAYMENT";
   const now = useNow(1000, awaiting);
   if (!awaiting) return null;
@@ -33,7 +40,9 @@ export function OrderPaymentSection({ order }: { order: IssuanceOrder }) {
 
   return (
     <>
-      <ReservationCountdown expiresAt={order.reservationExpiresAt} />
+      {showCountdown ? (
+        <ReservationCountdown expiresAt={order.reservationExpiresAt} />
+      ) : null}
       <SettlementInstructions
         amountDue={order.amountDue}
         currency={order.currencyCode}

@@ -1,7 +1,15 @@
-import { render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ApiError } from "@/lib/api/client";
 import type { IssuanceOrder, RealEstate } from "@/lib/api/types";
+import { rememberPlatformChainId } from "@/lib/web3/explorer";
 import OrderDetailPage from "./page";
 
 const clock = vi.hoisted(() => ({ now: Date.parse("2026-01-01T10:00:00Z") }));
@@ -18,15 +26,67 @@ const state = vi.hoisted(() => ({
     data: undefined as RealEstate | undefined,
     isLoading: false,
   },
+  cancelMutate: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ orderRef: "ORD-1001" }),
 }));
 
+vi.mock("@/lib/auth/session-context", () => ({
+  useSession: () => ({
+    user: { id: 1, full_name: "Claire", email: "c@test.lu", role: "USER" },
+    refreshUser: vi.fn(),
+  }),
+}));
+
 vi.mock("@/lib/api/hooks", () => ({
+  useOrderFiatPayment: () => ({
+    data: null,
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+  useStartFiatPayment: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
   useOrder: () => state.order,
   useRealEstate: () => state.estate,
+  useCancelOrder: () => ({
+    mutate: state.cancelMutate,
+    isPending: false,
+  }),
+  useMyWallet: () => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+  useCreateWalletChallenge: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useLinkWallet: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useOrderPaymentQuote: () => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useSubmitOrderAuthorization: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
 }));
 
 vi.mock("../../_components/use-now", () => ({ useNow: () => clock.now }));
@@ -85,15 +145,20 @@ function renderPage() {
 
 describe("OrderDetailPage balanced layout", () => {
   beforeEach(() => {
+    window.localStorage.clear();
+    rememberPlatformChainId(84532);
     clock.now = Date.parse("2026-01-01T10:00:00Z");
     state.order.data = { ...baseOrder };
     state.order.isLoading = false;
     state.order.isError = false;
+    state.order.refetch.mockReset();
+    state.cancelMutate.mockReset();
     state.estate.data = { ...baseEstate };
     state.estate.isLoading = false;
   });
 
   afterEach(() => {
+    window.localStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -123,7 +188,7 @@ describe("OrderDetailPage balanced layout", () => {
       }),
     ).toHaveAttribute(
       "href",
-      `https://sepolia.etherscan.io/tx/${baseOrder.deliveryTxHash}`,
+      `https://sepolia.basescan.org/tx/${baseOrder.deliveryTxHash}`,
     );
     expect(
       within(leftColumn as HTMLElement).getByRole("link", {
@@ -131,7 +196,7 @@ describe("OrderDetailPage balanced layout", () => {
       }),
     ).toHaveAttribute(
       "href",
-      `https://sepolia.etherscan.io/address/${baseEstate.token?.address}`,
+      `https://sepolia.basescan.org/address/${baseEstate.token?.address}`,
     );
 
     const offeringHeading = screen.getByRole("heading", { name: "Offering" });
@@ -172,6 +237,9 @@ describe("OrderDetailPage balanced layout", () => {
     expect(
       screen.getAllByText(/The reservation has ended\./).length,
     ).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole("button", { name: /Cancel my order/i }),
+    ).toBeNull();
   });
 
   it("shows a single alert message without header duplication when delivery fails", () => {
@@ -181,7 +249,40 @@ describe("OrderDetailPage balanced layout", () => {
     };
     renderPage();
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("On-chain delivery failed.");
-    expect(screen.getAllByText("On-chain delivery failed.")).toHaveLength(1);
+    expect(alert).toHaveTextContent(
+      /Automatic delivery encountered a technical obstacle/,
+    );
+    expect(
+      screen.getAllByText(
+        /Automatic delivery encountered a technical obstacle/,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("offers investor cancellation only while unpaid and refetches on 409 conflict", async () => {
+    state.order.data = {
+      ...baseOrder,
+      statusCode: "AWAITING_PAYMENT",
+      paymentProvider: null,
+      paymentTxHash: null,
+      reservationExpiresAt: "2026-01-01T10:15:00Z",
+    };
+    state.cancelMutate.mockImplementation(
+      (_ref: string, cb: { onError: (e: Error) => void }) => {
+        cb.onError(new ApiError(409, "Escrow deposit already detected"));
+      },
+    );
+
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /Cancel my order/i }));
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Cancel my order" }),
+    );
+
+    await waitFor(() => expect(state.order.refetch).toHaveBeenCalledOnce());
+    expect(
+      screen.getByText("Escrow deposit already detected"),
+    ).toBeInTheDocument();
   });
 });

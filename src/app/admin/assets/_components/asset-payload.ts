@@ -7,6 +7,7 @@ import type {
   RealEstateWriteRequest,
 } from "@/lib/api/types";
 import { multiplyDecimal } from "@/lib/format";
+import { isValidNonZeroEvmAddress } from "@/lib/web3/dvp";
 import type { AssetFieldLocks } from "./asset-locks";
 
 /**
@@ -85,6 +86,13 @@ export const assetFormSchema = z
       mgmt_fee_rate: optionalRate,
       exit_fee_rate: optionalRate,
       compartment_ref: z.string().trim().max(64),
+      payout_wallet_address: z
+        .string()
+        .trim()
+        .refine(
+          (v) => v === "" || isValidNonZeroEvmAddress(v),
+          "Enter a valid non-zero EVM address (0x + 40 hex characters)",
+        ),
     }),
     media: z.array(
       z.object({
@@ -200,6 +208,7 @@ export function emptyAssetValues(): AssetFormValues {
       mgmt_fee_rate: "",
       exit_fee_rate: "",
       compartment_ref: "",
+      payout_wallet_address: "",
     },
     media: [],
   };
@@ -262,6 +271,7 @@ export function assetToFormValues(re: RealEstate): AssetFormValues {
       mgmt_fee_rate: str(c?.mgmt_fee_rate),
       exit_fee_rate: str(c?.exit_fee_rate),
       compartment_ref: str(c?.compartment_ref),
+      payout_wallet_address: str(c?.payout_wallet_address),
     },
     media: media
       .filter((m) => !!m.url)
@@ -343,6 +353,7 @@ function configurationInput(c: AssetFormValues["configuration"]) {
     mgmt_fee_rate: c.mgmt_fee_rate.trim(),
     exit_fee_rate: c.exit_fee_rate.trim(),
     compartment_ref: c.compartment_ref.trim(),
+    payout_wallet_address: c.payout_wallet_address.trim(),
   });
 }
 

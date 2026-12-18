@@ -33,6 +33,21 @@ vi.mock("@/lib/auth/session-context", () => ({
 vi.mock("@/lib/api/hooks", () => ({
   useRealEstate: () => state.estate,
   useTokenInfos: () => state.token,
+  useMyWallet: () => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+  useCreateWalletChallenge: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useLinkWallet: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
 }));
 
 vi.mock("@/components/app/favorite-button", () => ({

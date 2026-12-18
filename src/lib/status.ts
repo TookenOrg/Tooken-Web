@@ -1,4 +1,8 @@
-import type { KycStatus, OrderStatusCode } from "@/lib/api/types";
+import type {
+  IssuanceOrder,
+  KycStatus,
+  OrderStatusCode,
+} from "@/lib/api/types";
 
 export type Tone = "neutral" | "info" | "warning" | "success" | "danger";
 
@@ -18,42 +22,62 @@ export const ORDER_STATUS: Record<OrderStatusCode, StatusMeta> = {
   PAYMENT_CONFIRMED: {
     label: "Payment confirmed",
     tone: "info",
-    description: "Funds received. Token delivery is being prepared.",
+    description:
+      "Funds are secured in escrow or recorded. Atomic share delivery is starting.",
   },
   DELIVERY_IN_PROGRESS: {
     label: "Delivery in progress",
     tone: "info",
-    description: "Security tokens are being minted to your wallet.",
+    description: "Atomic ERC-3643 settlement is being mined on Base.",
   },
   DELIVERED: {
     label: "Delivered",
     tone: "success",
-    description: "Security tokens have been delivered on-chain.",
+    description: "Security tokens have been delivered to your wallet.",
   },
   CLOSED: {
-    label: "Settled",
+    label: "Order executed",
     tone: "success",
-    description: "The order is fully settled.",
+    description: "Shares are delivered and settlement is complete.",
   },
   DELIVERY_FAILED: {
     label: "Delivery failed",
     tone: "danger",
-    description: "On-chain delivery failed.",
+    description:
+      "Automatic delivery encountered a technical obstacle. Your funds remain protected in escrow and will be delivered or refunded.",
   },
   CANCELLED: {
     label: "Cancelled",
     tone: "neutral",
-    description: "The order was cancelled.",
+    description: "Cancelled before payment; reserved shares returned to sale.",
   },
   EXPIRED: {
     label: "Expired",
     tone: "neutral",
-    description: "The reservation expired before payment was received.",
+    description:
+      "The 15-minute reservation expired before payment was received.",
   },
-  REVERSAL_IN_PROGRESS: { label: "Reversal in progress", tone: "warning" },
-  REVERSAL_FAILED: { label: "Reversal failed", tone: "danger" },
-  REFUND_PENDING: { label: "Refund pending", tone: "warning" },
-  REFUNDED: { label: "Refunded", tone: "neutral" },
+  REVERSAL_IN_PROGRESS: {
+    label: "Reversal in progress",
+    tone: "warning",
+    description: "Delivered shares are being burned on-chain prior to refund.",
+  },
+  REVERSAL_FAILED: {
+    label: "Reversal failed",
+    tone: "danger",
+    description:
+      "Pre-refund share burn failed and requires administrator retry.",
+  },
+  REFUND_PENDING: {
+    label: "Refund in progress",
+    tone: "warning",
+    description: "Automatic escrow refund is being mined on Base.",
+  },
+  REFUNDED: {
+    label: "Refunded",
+    tone: "neutral",
+    description: "The order has been refunded in full.",
+  },
 };
 
 export function orderStatusMeta(code: string | undefined | null): StatusMeta {
@@ -65,19 +89,62 @@ export function orderStatusMeta(code: string | undefined | null): StatusMeta {
   );
 }
 
-/** Statuses the backend moves forward on its own, or that an operator is expected to move. */
+/** Statuses that are still actively progressing or awaiting payment/settlement. */
 const IN_FLIGHT: ReadonlySet<string> = new Set([
   "CREATED",
   "AWAITING_PAYMENT",
   "PAYMENT_CONFIRMED",
   "DELIVERY_IN_PROGRESS",
-  "DELIVERED",
+  "REVERSAL_IN_PROGRESS",
+  "REFUND_PENDING",
+]);
+
+/** Statuses actively executing a background blockchain settlement or refund transaction. */
+const ACTIVE_SETTLEMENT_POLLING: ReadonlySet<string> = new Set([
+  "PAYMENT_CONFIRMED",
+  "DELIVERY_IN_PROGRESS",
   "REVERSAL_IN_PROGRESS",
   "REFUND_PENDING",
 ]);
 
 export function isOrderInFlight(code: string | undefined | null): boolean {
   return !!code && IN_FLIGHT.has(code);
+}
+
+const IDLE_AWAITING_POLL_MS = 30_000;
+const EXPIRY_GRACE_MS = 1_500;
+const MIN_POLL_MS = 1_000;
+
+/** Polling delay for one order, or false when it no longer needs polling. */
+export function orderPollInterval(
+  order: Pick<
+    IssuanceOrder,
+    "statusCode" | "paymentProvider" | "paymentTxHash" | "reservationExpiresAt"
+  >,
+  fastMs: number,
+  now = Date.now(),
+): number | false {
+  if (!isOrderInFlight(order.statusCode)) return false;
+  const isAwaitingWithoutPayment =
+    order.statusCode === "AWAITING_PAYMENT" &&
+    !order.paymentProvider &&
+    !order.paymentTxHash;
+  if (!isAwaitingWithoutPayment) return fastMs;
+
+  const remainingMs =
+    Date.parse(order.reservationExpiresAt) + EXPIRY_GRACE_MS - now;
+  if (Number.isNaN(remainingMs) || remainingMs <= 0)
+    return IDLE_AWAITING_POLL_MS;
+  return Math.min(IDLE_AWAITING_POLL_MS, Math.max(MIN_POLL_MS, remainingMs));
+}
+
+export function isOrderActivelySettling(
+  code: string | undefined | null,
+  directDepositSubmitted = false,
+): boolean {
+  if (!code) return false;
+  if (directDepositSubmitted && code === "AWAITING_PAYMENT") return true;
+  return ACTIVE_SETTLEMENT_POLLING.has(code);
 }
 
 export function isOrderSettled(code: string | undefined | null): boolean {

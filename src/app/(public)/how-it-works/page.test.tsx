@@ -53,6 +53,12 @@ describe("HowItWorksPage", () => {
         name: "Tokenization, token emission, and the mint.",
       }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Delivery-versus-Payment in EURC & USDC.",
+      }),
+    ).toBeInTheDocument();
 
     expect(
       screen.getByRole("link", { name: /Explore the marketplace/i }),
@@ -92,6 +98,13 @@ describe("HowItWorksPage", () => {
     );
     expect(
       screen.getByText(/Bridge 04 — Confirm delivery:/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(flowGroup).getByRole("button", { name: /DvP stablecoin escrow/i }),
+    );
+    expect(
+      screen.getByText(/Bridge 05 — DvP stablecoin escrow:/i),
     ).toBeInTheDocument();
   });
 
@@ -202,6 +215,80 @@ describe("HowItWorksPage", () => {
     });
     expect(
       screen.getByText("Caps locked · Max 2,500 / identity"),
+    ).toBeInTheDocument();
+  });
+
+  it("simulates on-chain DvP payment rails, worked example math, outcomes, and protocol steps", () => {
+    render(<HowItWorksPage />);
+
+    const figure = screen.getByRole("figure", {
+      name: "On-chain DvP payment architecture and worked example",
+    });
+
+    // Worked example breakdown: 100 TKN-VILLA -> 1,250.00 EURC gross + 25.00 EURC fee = 1,275.00 EURC
+    expect(within(figure).getByText("ORD-2026-0142")).toBeInTheDocument();
+    expect(within(figure).getByText("1,250.00 EURC")).toBeInTheDocument();
+    expect(within(figure).getByText("+25.00 EURC")).toBeInTheDocument();
+    expect(within(figure).getByText("1,275.00 EURC")).toBeInTheDocument();
+    expect(within(figure).getByText("ATOMIC DVP SETTLED")).toBeInTheDocument();
+
+    // Switch deposit rail from Gasless EIP-3009 relay to Direct ERC-20 wallet deposit
+    fireEvent.click(
+      within(figure).getByRole("button", {
+        name: "Direct ERC-20 wallet deposit",
+      }),
+    );
+    expect(
+      within(figure).getByText(
+        /EURC\.approve\(escrow, 1_275_000_000\) → escrow\.deposit\(quote, quoteSig\)/i,
+      ),
+    ).toBeInTheDocument();
+
+    // Switch resolution to Compliance fail -> Refund
+    fireEvent.click(
+      within(figure).getByRole("button", {
+        name: /Compliance fail → Refund/i,
+      }),
+    );
+    expect(
+      within(figure).getByText("FULL DEPOSIT REFUNDED"),
+    ).toBeInTheDocument();
+    expect(
+      within(figure).getByText(
+        /Operator-triggered full refund \(gross \+ entry fee\)/i,
+      ),
+    ).toBeInTheDocument();
+
+    // Switch resolution to 72h investor escape hatch
+    fireEvent.click(
+      within(figure).getByRole("button", {
+        name: /72h investor escape hatch/i,
+      }),
+    );
+    expect(
+      within(figure).getByText("72H EMERGENCY RECLAIMED"),
+    ).toBeInTheDocument();
+    expect(
+      within(figure).getByText(
+        /escrow\.emergencyReclaim\(orderKey\) \/\/ require\(now >= depositedAt \+ 72 hours\)/i,
+      ),
+    ).toBeInTheDocument();
+
+    // Inspect Step 01 and Step 02 via protocol tabs
+    fireEvent.click(
+      within(figure).getByRole("tab", { name: /STEP 01.*Wallet & KYC/i }),
+    );
+    expect(
+      within(figure).getByText(
+        /Link external wallet & verify OnchainID Claim Topic 7/i,
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(figure).getByRole("button", { name: /Next/i }));
+    expect(
+      within(figure).getByText(
+        /Reserve 100 shares & obtain operator EIP-712 OrderQuote/i,
+      ),
     ).toBeInTheDocument();
   });
 });

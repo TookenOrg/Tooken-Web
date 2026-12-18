@@ -52,6 +52,19 @@ vi.mock("@/lib/auth/session-context", () => ({
 }));
 
 vi.mock("@/lib/api/hooks", () => ({
+  useOrderFiatPayment: () => ({
+    data: null,
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+  useStartFiatPayment: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
   useRealEstate: () => ({
     data: {
       id: 1,
@@ -78,6 +91,33 @@ vi.mock("@/lib/api/hooks", () => ({
     isError: !!ref && state.orderError,
     error: new Error("Order unavailable"),
     refetch: state.orderRefetch,
+  }),
+  useMyWallet: () => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+  useCreateWalletChallenge: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useLinkWallet: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useOrderPaymentQuote: () => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useSubmitOrderAuthorization: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
   }),
   useCreateOrder: () => ({
     isPending: false,
@@ -282,4 +322,58 @@ it("does not overwrite an unassigned older request without an explicit decision"
   expect(
     screen.getByRole("button", { name: "Review saved request" }),
   ).toBeEnabled();
+});
+
+it("marks the Confirmation step green once the order is settled", async () => {
+  saveOrderIntent(7, 1, {
+    key: "c0b1c2d3-e4f5-4678-9012-abcdefabcdef",
+    quantity: 2,
+    submitted: true,
+    orderRef: order.orderRef,
+  });
+  state.liveOrder = order;
+
+  const page = renderPage();
+  expect(await screen.findByText("Order recorded")).toBeInTheDocument();
+
+  const pendingConfirmationLabel = screen.getByText("Confirmation");
+  const pendingConfirmationBadge =
+    pendingConfirmationLabel.previousElementSibling;
+  expect(pendingConfirmationBadge).toHaveClass("bg-ink");
+  expect(pendingConfirmationLabel).toHaveClass("text-ink");
+
+  state.liveOrder = {
+    ...order,
+    statusCode: "CLOSED",
+    paymentProvider: "ONCHAIN",
+  };
+  page.rerender(
+    <TooltipProvider>
+      <BuyPage />
+    </TooltipProvider>,
+  );
+
+  const settledConfirmationLabel = screen.getByText("Confirmation");
+  const settledConfirmationBadge =
+    settledConfirmationLabel.previousElementSibling;
+  expect(settledConfirmationBadge).toHaveClass("bg-emerald-500");
+  expect(settledConfirmationLabel).toHaveClass("text-emerald-700");
+});
+
+it("marks the Confirmation step red and interrupted once the order expires", async () => {
+  saveOrderIntent(7, 1, {
+    key: "d0b1c2d3-e4f5-4678-9012-abcdefabcdef",
+    quantity: 2,
+    submitted: true,
+    orderRef: order.orderRef,
+  });
+  state.liveOrder = { ...order, statusCode: "EXPIRED" };
+
+  renderPage();
+  expect(await screen.findByText("Order recorded")).toBeInTheDocument();
+
+  const label = screen.getByText("Confirmation");
+  expect(label.previousElementSibling).toHaveClass("bg-red-50");
+  expect(label).toHaveClass("text-red-700");
+  expect(screen.getByText("Interrupted")).toBeInTheDocument();
 });
